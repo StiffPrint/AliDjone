@@ -12,7 +12,7 @@ import {
   uid,
   AccessError,
 } from "../lib/warehouse.mjs";
-import { recoverAdmin } from "./recovery.mjs";
+import { recoverAdmin, recoveryStatus } from "./recovery.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -179,6 +179,10 @@ export async function createApp(options = {}) {
         if (request.headers.origin !== origin)
           throw errorResponse(403, "Недопустимый источник запроса");
         const data = await body(request);
+        if (path === "/api/admin-recovery/status") {
+          throttle(request, "admin-recovery-status");
+          return json(recoveryStatus(store, recoveryConfig, data.token));
+        }
         if (path === "/api/admin-recovery") {
           throttle(request, "admin-recovery");
           loginsInFlight++;

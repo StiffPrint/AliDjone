@@ -55,3 +55,20 @@ test('Recovery HTTP requires owner secret and same origin; login works and norma
   assert.equal((await fetch(base+'/api/state')).status,401);
  } finally {await new Promise(resolve=>app.server.close(resolve));app.store.close();}
 });
+
+test('Owner link discovers original administrator without guessing login and reports prior consumption',async()=>{
+ const store=new Store(':memory:');
+ const {recoveryStatus}=await import('../server/recovery.mjs');
+ try {
+  const before=store.read(),state=structuredClone(before);
+  state.staff.push({id:'m',login:'seller',role:'manager',active:1,shop:0,name:'Seller'}, {id:'a',login:'original-owner@example.com',role:'admin',active:1,shop:null,name:'Owner'}, {id:'b',login:'admin',role:'admin',active:1,shop:null,name:'Other admin'});
+  store.save(before,state);
+  const secret=token(),config={target:'initial-admin',tokenHash:digest(secret),expires:Date.now()+60000};
+  assert.throws(()=>recoveryStatus(store,config,token()),/недействительна/);
+  assert.deepEqual(recoveryStatus(store,config,secret),{login:'original-owner@example.com',used:false});
+  assert.deepEqual(await recoverAdmin(store,config,{token:secret,password:'Replacement-password-983!'}),{ok:true,login:'original-owner@example.com'});
+  assert.deepEqual(recoveryStatus(store,config,secret),{login:'original-owner@example.com',used:true});
+  await assert.rejects(recoverAdmin(store,config,{token:secret,password:'Replacement-password-984!'}));
+  assert.equal(store.db.prepare('SELECT password_hash FROM staff WHERE id=?').get('b').password_hash,null);
+ } finally {store.close();}
+});

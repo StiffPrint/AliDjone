@@ -213,6 +213,11 @@ function storeOptions(selected, restrict = true) {
 function loginScreen() {
   $("app").innerHTML =
     `<div class="login-wrap"><div class="login-card"><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>STORE / СКЛАД</span></div></div><h1>Вход в склад</h1><p>Продажи, остатки и касса трёх магазинов.</p><form id="login-form"><label>Логин<input placeholder="Например, продавец1" name="login" type="text" autocomplete="username" required maxlength="200"></label><label>Пароль<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><p id="login-error" role="alert" class="error" hidden></p><button class="primary full" type="submit">Войти →</button></form><p class="hint">Доступ выдаёт администратор склада.</p></div></div>`;
+  const recoveryLogin = new URLSearchParams(location.search).get('login');
+  if (recoveryLogin && recoveryLogin.length <= 200) {
+    $("login-form").elements.login.value = recoveryLogin;
+    history.replaceState(null, '', location.pathname);
+  }
   $("login-form").onsubmit = async (e) => {
     e.preventDefault();
     const f = e.currentTarget,

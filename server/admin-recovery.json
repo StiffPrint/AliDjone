@@ -1,5 +1,5 @@
 {
-  "login": "admin",
   "tokenHash": "c5e9b0e62a6699f1e473186dde61dfaadfdf021f03f4ea118f392acce5de4ef8",
-  "expires": 1796574603407
+  "expires": 1796574603407,
+  "target": "initial-admin"
 }
