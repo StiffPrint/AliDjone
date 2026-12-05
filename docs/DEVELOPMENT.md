@@ -13,7 +13,7 @@ export HOST=127.0.0.1
 export PORT=5181
 export PUBLIC_ORIGIN=http://127.0.0.1:5181
 export ADMIN_LOGIN=dev-admin
-read -rsp 'Пароль администратора, от 12 символов: ' ADMIN_PASSWORD
+read -rsp 'Пароль администратора, от 6 символов: ' ADMIN_PASSWORD
 export ADMIN_PASSWORD
 npm start
 ```

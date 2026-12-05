@@ -55,7 +55,7 @@ export async function createApp(options = {}) {
   if (!store.db.prepare("SELECT id FROM staff LIMIT 1").get()) {
     if (!adminPassword)
       throw Error(
-        "Для первого запуска задайте ADMIN_PASSWORD (минимум 12 символов)",
+        "Для первого запуска задайте ADMIN_PASSWORD (минимум 6 символов)",
       );
     const passwordHash = await hashPassword(adminPassword);
     store.transaction(() => {

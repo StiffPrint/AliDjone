@@ -494,17 +494,17 @@ test("HTTP auth, CSRF, idempotency, serial sales, concurrent posts, finance, exp
     );
     await action({ action: "cancel", id: brokenSale });
     const account = {
-      login: "manager@example.com",
+      login: "Продавец1",
       name: "Manager",
       role: "manager",
       shop: 0,
-      password,
+      password: "pass06",
     };
     let r = await call(owner, "/api/users", account);
     assert.equal(r.status, 200);
     const managerId = r.data.result;
     assert.equal(
-      (await call(manager, "/api/login", { login: account.login, password }))
+      (await call(manager, "/api/login", { login: account.login.toLowerCase(), password: account.password }))
         .status,
       200,
     );

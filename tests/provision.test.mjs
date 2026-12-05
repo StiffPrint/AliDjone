@@ -47,11 +47,11 @@ test("offline provisioning supports usernames and scoped stores, is repeatable, 
   let app;
   try {
     assert.notEqual(
-      provision(accounts, false).status,
+      provision([{ ...accounts[0], password: "short" }], false).status,
       0,
       "short passwords require the explicit offline flag",
     );
-    let result = provision(accounts);
+    let result = provision(accounts, false);
     assert.equal(result.status, 0, result.stderr);
     result = provision(accounts);
     assert.equal(result.status, 0, result.stderr);
@@ -125,7 +125,7 @@ test("offline provisioning supports usernames and scoped stores, is repeatable, 
 });
 
 test("normal account APIs retain the minimum password length", async () => {
-  await assert.rejects(hashPassword("short"), /12/);
+  await assert.rejects(hashPassword("short"), /от 6/);
   const encoded = await hashPassword("short", { allowShortForTesting: true });
   assert(await verifyPassword("short", encoded));
   await assert.rejects(hashPassword("", { allowShortForTesting: true }));

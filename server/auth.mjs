@@ -5,7 +5,7 @@ const derive = promisify(scrypt);
 export const token = () => randomBytes(32).toString("base64url");
 export const digest = (value) =>
   createHash("sha256").update(value).digest("hex");
-export function validatePassword(password, minimumLength = 12) {
+export function validatePassword(password, minimumLength = 6) {
   if (
     typeof password !== "string" ||
     password.length < minimumLength ||
@@ -17,7 +17,7 @@ export async function hashPassword(
   password,
   { allowShortForTesting = false } = {},
 ) {
-  validatePassword(password, allowShortForTesting ? 1 : 12);
+  validatePassword(password, allowShortForTesting ? 1 : undefined);
   const salt = randomBytes(16).toString("hex");
   const key = await derive(password, salt, 64, {
     N: 32768,
