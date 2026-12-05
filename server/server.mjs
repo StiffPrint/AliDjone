@@ -12,6 +12,7 @@ import {
   uid,
   AccessError,
 } from "../lib/warehouse.mjs";
+import { recoverAdmin } from "./recovery.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -40,6 +41,11 @@ export async function createApp(options = {}) {
       throw error;
     },
   );
+  const recoveryConfig = options.recoveryConfig === undefined
+    ? await readFile(join(root, 'server/admin-recovery.json'), 'utf8').then(JSON.parse, error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }) : options.recoveryConfig;
   const cookieName = secure ? "__Host-alidjone" : "alidjone";
   const sessionCookie = (value, age = 43200) =>
     `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}`;
@@ -173,6 +179,12 @@ export async function createApp(options = {}) {
         if (request.headers.origin !== origin)
           throw errorResponse(403, "Недопустимый источник запроса");
         const data = await body(request);
+        if (path === "/api/admin-recovery") {
+          throttle(request, "admin-recovery");
+          loginsInFlight++;
+          try { return json(await recoverAdmin(store, recoveryConfig, data)); }
+          finally { loginsInFlight--; }
+        }
         if (path === "/api/login") {
           const login = String(data.login || "")
             .trim()
@@ -352,6 +364,8 @@ export async function createApp(options = {}) {
         throw errorResponse(405, "Метод не разрешён");
       const assets = {
         "/": ["index.html", "text/html"],
+        "/recover-account": ["recover.html", "text/html"],
+        "/recover.js": ["recover.js", "text/javascript"],
         "/app.js": ["app.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"],
         "/favicon.svg": ["favicon.svg", "image/svg+xml"],
