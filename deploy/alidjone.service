@@ -8,7 +8,11 @@ User=alidjone
 Group=alidjone
 WorkingDirectory=/opt/alidjone/current
 EnvironmentFile=/etc/alidjone.env
-ExecStart=/opt/alidjone-runtime/bin/node server/server.mjs
+Environment=NODE_ENV=production
+Environment=BACKUP_DIR=/var/lib/alidjone/backups
+Environment=BACKUP_INTERVAL_MINUTES=60
+Environment=BACKUP_RETAIN=168
+ExecStart=/opt/alidjone-runtime/bin/node server/server.mjs --production
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15

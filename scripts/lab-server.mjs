@@ -2,7 +2,7 @@
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {dirname,join} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {createApp} from '../server/server.mjs';
 import {seedLaboratory} from './lab-seed.mjs';
 import {seedRepairLaboratory} from './lab-repair-seed.mjs';
@@ -21,7 +21,7 @@ if(!existsSync(access)) {
 const credentials=JSON.parse(readFileSync(access,'utf8'));
 writeFileSync(join(root,'outputs/lab-access.txt'),['АлиДжон · Лаборатория (только тестовые данные)',origin,'',`Администратор: ${credentials.admin.login}\nПароль: ${credentials.admin.password}`,...credentials.employees.map(e=>`\n${e.name}\nЛогин: ${e.login}\nПароль: ${e.password}`),'\nЭти доступы не работают на основном сайте.'].join('\n'),{mode:0o600});
 const database=join(root,'data/laboratory.sqlite');
-const app=await createApp({database,origin,adminLogin:credentials.admin.login,adminPassword:credentials.admin.password,backupDirectory:join(root,'data/backups'),recoveryConfig:null});
+const app=await createApp({database,origin,adminLogin:credentials.admin.login,adminPassword:credentials.admin.password,requireExistingDatabase:existsSync(join(root,'data/.lab-seeded')),backupDirectory:resolve(root,'../_backups/automatic/laboratory'),autoBackup:true,recoveryConfig:null});
 await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(5182,'127.0.0.1',resolve);});
 console.log('Лаборатория запущена: '+origin+' (отдельная демонстрационная база)');
 if(!existsSync(join(root,'data/.lab-seeded'))) {
@@ -41,4 +41,4 @@ if(!existsSync(join(root,'data/.lab-repairs-seeded')) && existsSync(join(root,'o
   console.log(repairs.existing?'Демо-ремонты уже есть; данные сохранены.':'Демо-ремонты созданы; выдача, себестоимость и повторная оплата проверены.');
  } catch(error) {console.error('Демо-ремонты:',error.message);}
 }
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.server.close(()=>{app.store.close();process.exit(0);}));
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.server.close(async()=>{await app.backups.stop();app.store.close();process.exit(0);}));

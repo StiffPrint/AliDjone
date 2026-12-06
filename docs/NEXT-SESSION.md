@@ -51,7 +51,7 @@ productDetails(service) направляет на serviceDetails(), без ос�
 исключение номеров корзины и прямое сканирование полного номера. Размеры кассы
 и окна выбора увеличены; регрессия tests/pos-product-selection-browser.mjs.
 
-Проверки:62 Node-тест,4 Python-теста, синтаксисJS и сборка;
+Проверки:97 Node-тестов,13 Python-тестов, синтаксисJS и сборка;
 браузеры platform,analytics,lab,repair,repair-usability,pos-improvements,
 transfer-notifications,service-stock-separation на временных базах. Ранее также baseline и backup.
 Скриншоты outputs/browser/pos-search-dropdown-*, repair-usability-*.
@@ -67,3 +67,27 @@ transfer-notifications,service-stock-separation на временных база
 Не публиковать, не обновлять alijhone.store, не менять AliDjone-development,
 не использовать старую рабочую базу для тестов. При необходимости восстановления
 не запускать старый код со схемой1 поверх базы2. Сначала читай AGENTS и документацию.
+
+
+## Текущее задание: аудит готовности и сохранности
+
+Аудит и стратегия записаны в docs/PLATFORM-PROGRESS.md. Пользователь хочет сначала
+совместную проверку, затем GitHub. Внешнее хранилище также выберет на ней.
+Автоматические проверенные копии включены в lab: ../_backups/automatic/laboratory,
+после committed changes30секунд, каждый час/при запуске;168 automatic snapshots.
+Админка показывает состояние/ошибки/ручной запуск. Upload restore потоковый128МБ.
+Связанный repair_payment оплачивает уже учтённые прямые затраты без двойной прибыли;
+наличный customer_return больше не может увести cash в минус. Browser api сохраняет
+pending operation key в sessionStorage до успеха (без payload/паролей), retry after
+lost responses/reload безопасен. Полный HTTP operating-cycle тест и12browser прошли.
+
+Production прежний44253d238c0bbe06b296b2b9393b3946265e4be2, health/CIok. В текущей среде
+нетSSH/server2, фактическиеDATABASE_PATH/таймер/backupфайлы не проверены. Перед push
+обязательно установить новый root-owned receiver, unit/timer и Nginx-лимиты изdeploy,
+сверить фактическую базу и рабочий вход владельца. Старыйreceiver небезопасен для
+schema1→2. Новый receiver стопаетсервис, root-onlysnapshot вdeployment-backups,
+GUARD=/var/lib/alidjone/deployment.guard закрывает всеAPIкромеhealth. Health обязан
+writeBlocked=true+revision до удаленияguard(commitpoint). До commit rollbackDB+code;
+после открытия записи rollbackDB запрещён. Server production pinned canonical DB
+/var/lib/alidjone/warehouse.sqlite и требуетсуществующийвалидныйфайл доStore/migration.
+Никогда не запускайте старыйmain поверх schema2 без защищённого fallback.

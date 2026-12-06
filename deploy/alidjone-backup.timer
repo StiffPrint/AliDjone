@@ -2,7 +2,7 @@
 Description=Daily AliDjone SQLite backup
 
 [Timer]
-OnCalendar=*-*-* 03:25:00
+OnCalendar=*-*-* 03:25:00 Europe/Moscow
 RandomizedDelaySec=15m
 Persistent=true
 

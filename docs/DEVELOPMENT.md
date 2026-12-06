@@ -223,3 +223,45 @@ GET `/api/transfers/incoming?shop=1` возвращает непринятые �
 Python-проверок используйте канонический TMPDIR, например
 `TMPDIR=/private/tmp python3 -m unittest discover -s tests -p '*_test.py' -v`:
 иначе сравнение временных symlink-путей /var и /private/var может отличаться.
+
+## Сохранность и полный рабочий цикл
+
+`server/storage-config.mjs` проверяет пути до Store: production/HTTPS требует
+проверенную существующую базу и внешний каталог копий. Runtime production
+привязан к /var/lib/alidjone/warehouse.sqlite. Локальный existing-only режим
+запрещает повторную инициализацию лаборатории при потере её файла.
+
+`server/backup-manager.mjs`: startup +60минут +dirty debounce30секунд после COMMIT,
+168 auto-снимков, верификация перед публикацией, status без путей/паролей,
+необязательная проверяемая mirror-папка. Обычный createApp в тестах по умолчанию
+без таймеров; production всегда включает менеджер, lab задаёт autoBackup:true.
+GET /api/backups/status — admin; POST /api/backups/run — admin +Origin/CSRF.
+При отказе копии предыдущие файлы остаются, статус содержит ошибку; банк/склад
+из-за создания копии не меняются.
+
+POST /api/backup/upload принимает binary application/vnd.sqlite3 до128МБ и
+пишет в приватный временный файл потоком. Авторизация и лимит concurrency проверены
+до чтения содержимого. Ответ совместим с прежним preview: id,version,counts.
+Старый JSON/base64 /api/backup/preview до16МБ сохранён. Restore требует пароль и
+подтверждение; safetybackup до замены, COMMIT успех не зависит от cleanup.
+Nginx-пути имеют отдельные лимиты, остальные запросы остаются ограничены128КБ.
+
+POST /api/cash type=repair_payment, repair, shop, amount, reason — только admin/leader,
+выданный ремонт, сумма не больше его неоплаченных externalCost+laborCost и наличных.
+Платёж уменьшает cash, не создаёт ещё один expense/profit. Финансовая запись и
+ключ повтора транзакционны. Суммы и записи скрыты от неуполномоченных сотрудников.
+Наличный customer_return проверяет полную выплату до изменения любой складской
+строки; card не зависит от cash, повтор posted не требует денег ещё раз.
+
+Клиент хранит ключ неподтверждённого бизнес-запроса по SHA-256(userID/path/body)
+в sessionStorage до успеха: только отпечаток/ключ, без payload. Запросы
+управления сотрудниками и паролями в этот кеш не входят. Повтор
+с тем же содержимым после потери ответа или перезагрузки вкладки получает прежний
+серверный результат. После подтверждённого успеха такой же новый запрос — новая
+операция. Это не синхронизация браузеров и не работа без подключения к серверу.
+
+Проверки: backup-manager, backup-upload, storage-config, cash-refunds,
+repair-payments, operating-cycle и database-safety — Node/HTTP на временных файлах;
+operations-readiness-browser — формы копий/выплаты/потери ответов/restore/mobile.
+Полный CI запускает97 Node-тестов,13 Python-тестов и12 браузерных сценариев.
+Перед выпуском детали и ограничения см. docs/PLATFORM-PROGRESS.md и deploy/CI-CD.md.

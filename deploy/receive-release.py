@@ -1,11 +1,13 @@
 #!/usr/bin/python3
 """Root-owned, forced SSH receiver. Read only a release archive from stdin."""
 import fcntl
+from contextlib import closing
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -18,13 +20,34 @@ BASE = Path("/opt/alidjone")
 RELEASES = BASE / "releases"
 NODE = "/opt/alidjone-runtime/bin/node"
 SERVICE = "alidjone.service"
+DATABASE = Path("/var/lib/alidjone/warehouse.sqlite")
+GUARD = Path("/var/lib/alidjone/deployment.guard")
 ALLOWED = {"server", "lib", "public", "scripts", "tests", "deploy",
            "package.json", "package-lock.json", "README.md", "REVISION"}
 REQUIRED = {"server/server.mjs", "server/auth.mjs", "server/store.mjs",
             "lib/warehouse.mjs", "lib/finance.mjs", "public/index.html",
-            "public/app.js", "public/style.css", "package.json", "REVISION"}
+            "public/app.js", "public/style.css", "package.json", "REVISION",
+            "server/storage-config.mjs", "server/backup-manager.mjs",
+            "tests/backup-manager.test.mjs", "tests/storage-config.test.mjs",
+            "tests/operating-cycle.test.mjs"}
 MAX_ARCHIVE = 20 * 1024 * 1024
 MAX_CONTENT = 80 * 1024 * 1024
+PRIVATE_DIRECTORIES = {"data", "backups", "outputs", "secrets", ".secrets", "node_modules", ".git", ".ssh", ".codex", ".agents", "__pycache__"}
+PRIVATE_NAMES = {"admin-access.txt", ".netrc", ".npmrc", "credentials.json", "credentials.txt", "secrets.json"}
+PRIVATE_SUFFIX = re.compile(r"(?:\.sqlite[^/]*|\.db(?:[-.][^/]*)?|\.(?:pem|key|p12|pfx|p8|ppk|jks|keystore|pyc|pyo))$", re.I)
+PRIVATE_KEY_NAME = re.compile(r"^id_(?:rsa|dsa|ecdsa|ed25519|xmss)(?:$|[_.])", re.I)
+
+
+def release_content_allowed(path):
+    """The build and receiver both exclude private content at every depth."""
+    if "\\" in path or "\0" in path:
+        return False
+    return all(part != ".." and part.lower() not in PRIVATE_DIRECTORIES
+               and part.lower() not in PRIVATE_NAMES
+               and not part.lower().startswith((".env", ".dev.vars"))
+               and not PRIVATE_SUFFIX.search(part)
+               and not PRIVATE_KEY_NAME.search(part)
+               for part in path.split("/") if part)
 
 
 def extract_release(archive, destination):
@@ -41,7 +64,7 @@ def extract_release(archive, destination):
             if raw in ("", ".") and member.isdir():
                 continue
             path = PurePosixPath(raw)
-            if (path.is_absolute() or ".." in path.parts or not path.parts
+            if (not release_content_allowed(raw) or path.is_absolute() or ".." in path.parts or not path.parts
                     or path.parts[0] not in ALLOWED):
                 raise ValueError("Invalid archive path")
             if not (member.isfile() or member.isdir()):
@@ -82,12 +105,14 @@ def switch_release(target):
         temporary.unlink(missing_ok=True)
 
 
-def wait_healthy(revision=None):
+def wait_healthy(revision=None, write_blocked=False):
     for _ in range(40):
         try:
             with urllib.request.urlopen("http://127.0.0.1:5180/healthz", timeout=2) as response:
                 result = json.load(response)
-            if result.get("ok") is True and (revision is None or result.get("revision") == revision):
+            if (result.get("ok") is True
+                    and (revision is None or result.get("revision") == revision)
+                    and (not write_blocked or result.get("writeBlocked") is True)):
                 return
         except (OSError, ValueError):
             pass
@@ -95,16 +120,130 @@ def wait_healthy(revision=None):
     raise RuntimeError("Release failed its health/revision check")
 
 
-def activate_release(release, previous, revision):
+def no_symlinks(path):
+    if any(item.is_symlink() for item in (path, *path.parents)):
+        raise RuntimeError("Deployment storage must not contain symlinks")
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        switch_release(release)
-        run("systemctl", "restart", SERVICE)
-        wait_healthy(revision)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def check_storage():
+    no_symlinks(DATABASE)
+    no_symlinks(GUARD)
+    if not DATABASE.is_file() or BASE.resolve() in DATABASE.resolve().parents:
+        raise RuntimeError("Persistent production database is missing or inside releases")
+    if GUARD.exists():
+        raise RuntimeError("An existing deployment guard requires manual recovery")
+    for suffix in ("-wal", "-shm", "-journal"):
+        no_symlinks(Path(str(DATABASE) + suffix))
+    return DATABASE.stat()
+
+
+def verify_database(connection):
+    connection.execute("PRAGMA trusted_schema=OFF")
+    if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+        raise RuntimeError("Deployment snapshot failed SQLite integrity check")
+    if connection.execute("PRAGMA foreign_key_check").fetchall():
+        raise RuntimeError("Deployment snapshot has broken foreign keys")
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version not in (1, 2):
+        raise RuntimeError("Unsupported deployment database schema")
+    return version
+
+
+def predeployment_snapshot():
+    directory = DATABASE.parent / "deployment-backups"
+    no_symlinks(directory)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if directory.stat().st_uid != os.geteuid():
+        raise RuntimeError("Deployment snapshot directory has an unexpected owner")
+    directory.chmod(0o700)
+    fd, name = tempfile.mkstemp(prefix="before-deploy-", suffix=".sqlite", dir=directory)
+    os.close(fd)
+    snapshot = Path(name)
+    try:
+        with closing(sqlite3.connect(DATABASE.resolve().as_uri() + "?mode=ro", uri=True)) as source, closing(sqlite3.connect(snapshot)) as target:
+            version = verify_database(source)
+            source.backup(target)
+            if verify_database(target) != version:
+                raise RuntimeError("Deployment snapshot changed schema version")
+        snapshot.chmod(0o600)
+        sync_directory(directory)
+        return snapshot
     except BaseException:
-        print("Deployment failed; restoring previous release", file=sys.stderr)
-        switch_release(previous)
-        run("systemctl", "restart", SERVICE)
-        wait_healthy()
+        snapshot.unlink(missing_ok=True)
+        raise
+
+
+def restore_snapshot(snapshot, ownership):
+    no_symlinks(DATABASE)
+    for suffix in ("-wal", "-shm", "-journal"):
+        no_symlinks(Path(str(DATABASE) + suffix))
+    with closing(sqlite3.connect(snapshot.resolve().as_uri() + "?mode=ro", uri=True)) as source, closing(sqlite3.connect(DATABASE)) as target:
+        version = verify_database(source)
+        source.backup(target)
+        if verify_database(target) != version:
+            raise RuntimeError("Restored database schema differs from snapshot")
+    for path in (DATABASE, Path(str(DATABASE) + "-wal"), Path(str(DATABASE) + "-shm")):
+        if path.exists():
+            os.chown(path, ownership.st_uid, ownership.st_gid)
+            path.chmod(0o600)
+
+
+def create_guard(revision, snapshot):
+    fd = os.open(GUARD, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as guard:
+        json.dump({"revision": revision, "snapshot": str(snapshot)}, guard)
+        guard.flush()
+        os.fsync(guard.fileno())
+    sync_directory(GUARD.parent)
+
+
+def activate_release(release, previous, revision):
+    ownership = check_storage()
+    snapshot, guarded, switched = None, False, False
+    run("systemctl", "stop", SERVICE)
+    try:
+        snapshot = predeployment_snapshot()
+        create_guard(revision, snapshot)
+        guarded = True
+        switch_release(release)
+        switched = True
+        run("systemctl", "start", SERVICE)
+        wait_healthy(revision, write_blocked=True)
+        # This is the commit point. Never restore the database after writes open.
+        GUARD.unlink()
+        sync_directory(GUARD.parent)
+    except BaseException as deployment_error:
+        if guarded and not GUARD.exists():
+            raise RuntimeError("Writes were unblocked; automatic database rollback is forbidden") from deployment_error
+        if not guarded and (GUARD.exists() or GUARD.is_symlink()):
+            raise RuntimeError("An unexpected deployment guard requires manual recovery") from deployment_error
+        print("Deployment failed before commit; restoring the verified snapshot", file=sys.stderr)
+        try:
+            run("systemctl", "stop", SERVICE)
+            if switched:
+                restore_snapshot(snapshot, ownership)
+            switch_release(previous)
+            run("systemctl", "start", SERVICE)
+            # Old code may not understand the guard, but restoration is complete.
+            # No failure after this point may trigger another database restore.
+            wait_healthy()
+            if guarded:
+                GUARD.unlink()
+                sync_directory(GUARD.parent)
+        except BaseException as rollback_error:
+            try:
+                run("systemctl", "stop", SERVICE)
+            except BaseException:
+                pass
+            raise RuntimeError("Deployment recovery failed; retain snapshot and guard for manual recovery") from rollback_error
         raise
 
 
@@ -141,11 +280,6 @@ def main():
             raise RuntimeError("Release contains no tests")
         run("/usr/sbin/runuser", "-u", "nobody", "--", NODE, "--test", *tests,
             cwd=release, env={"PATH": "/opt/alidjone-runtime/bin:/usr/bin:/bin", "TZ": "UTC"})
-        run("systemctl", "start", "alidjone-backup.service")
-        result = subprocess.check_output(
-            ["systemctl", "show", "alidjone-backup.service", "--property=Result", "--value"], text=True).strip()
-        if result != "success":
-            raise RuntimeError("Pre-deployment backup failed")
         activate_release(release, previous, revision)
         print(json.dumps({"deployed": revision, "release": str(release), "previous": str(previous)}))
 

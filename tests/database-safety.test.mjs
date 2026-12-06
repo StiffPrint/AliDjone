@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -8,6 +8,24 @@ import {Store} from '../server/store.mjs';
 import {hashPassword} from '../server/auth.mjs';
 import {makeBackup,inspectDatabase,restoreDatabase} from '../server/database-safety.mjs';
 import {createApp} from '../server/server.mjs';
+import {randomUUID} from 'node:crypto';
+
+async function httpSafetyFixture(options={}) {
+ const directory=mkdtempSync(join(tmpdir(),'alidjone-restore-failure-'));
+ const database=join(directory,'live.sqlite'),backupDirectory=join(directory,'backups');
+ const password='Restore-failure-fixture-934!',origin='http://127.0.0.1:5180';
+ const app=await createApp({database,backupDirectory,origin,adminLogin:'admin',adminPassword:password,recoveryConfig:null,...options});
+ await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+app.server.address().port;
+ const post=(path,body,actor={})=>fetch(base+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:actor.cookie||'','X-CSRF-Token':actor.csrf||'','Idempotency-Key':randomUUID()},body:JSON.stringify(body)});
+ const login=async()=>{const response=await post('/api/login',{login:'admin',password});assert.equal(response.status,200);const {csrf}=await response.json();return {cookie:response.headers.get('set-cookie').split(';')[0],csrf};};
+ const admin=await login();
+ const download=await fetch(base+'/api/backup',{headers:{Cookie:admin.cookie}});assert.equal(download.status,200);
+ const file=Buffer.from(await download.arrayBuffer()).toString('base64');
+ const preview=async()=>{const response=await post('/api/backup/preview',{file},admin);assert.equal(response.status,200);return (await response.json()).id;};
+ return {app,base,directory,database,backupDirectory,password,admin,post,login,preview,restore:(id,actor=admin)=>post('/api/backup/restore',{id,confirm:'ВОССТАНОВИТЬ',password},actor),
+  close:async()=>{await new Promise(resolve=>app.server.close(resolve));app.store.close();rmSync(directory,{recursive:true,force:true});}};
+}
 
 test('Full SQLite backup restores all entities, preserves recovery receipts and revokes sessions',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'alidjone-safety-'));const store=new Store(join(dir,'live.sqlite'));
@@ -139,4 +157,57 @@ test('The write reservation keeps safety backup current and prevents another pro
   assert.deepEqual(store.read(),state);
   const check=new Store(safety);assert.equal(check.read().products[0].name,'Latest data to preserve');check.close();
  }finally{reader?.close();other?.close();store.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('A failed safety backup leaves live data and sessions unchanged, releases its write lock and allows a verified retry',async()=>{
+ const x=await httpSafetyFixture();
+ try {
+  const id=await x.preview();
+  assert.equal((await x.post('/api/action',{action:'product',product:{name:'Latest stock card',barcode:'LATEST',kind:'other',sell:10000,buy:null}},x.admin)).status,200);
+  const latest=structuredClone(x.app.store.read());
+  rmSync(x.backupDirectory,{recursive:true,force:true});writeFileSync(x.backupDirectory,'A file blocks the safety-backup directory');
+  const failed=await x.restore(id);assert.equal(failed.ok,false);assert.equal(typeof (await failed.json()).error,'string');
+  assert.deepEqual(x.app.store.read(),latest,'Restore must not begin when the safety backup cannot be created');
+  assert.equal((await fetch(x.base+'/api/state',{headers:{Cookie:x.admin.cookie}})).status,200,'A failed restore must preserve the current session');
+  const other=new DatabaseSync(x.database);try{other.exec('PRAGMA busy_timeout=1; BEGIN IMMEDIATE; ROLLBACK');}finally{other.close();}
+  rmSync(x.backupDirectory);mkdirSync(x.backupDirectory);
+  assert.equal((await x.restore(id)).status,200,'The same unconsumed preview must remain retryable after a backup failure');
+  assert.equal(x.app.store.read().products.length,0);
+  const safety=readdirSync(x.backupDirectory).filter(file=>file.startsWith('before-restore-'));
+  assert.equal(safety.length,1);assert.equal(inspectDatabase(join(x.backupDirectory,safety[0])).counts.products,1,'The safety backup must contain the latest data being replaced');
+  assert.equal((await fetch(x.base+'/api/state',{headers:{Cookie:x.admin.cookie}})).status,401,'Only the successful restore revokes sessions');
+ }finally{await x.close();}
+});
+
+test('Concurrent and later repeated restore requests apply one snapshot once and create only one safety backup',async()=>{
+ const x=await httpSafetyFixture();
+ try {
+  const original=structuredClone(x.app.store.read()),id=await x.preview();
+  assert.equal((await x.post('/api/action',{action:'product',product:{name:'To replace',barcode:'REPLACE',kind:'other',sell:100,buy:null}},x.admin)).status,200);
+  const responses=await Promise.all([x.restore(id),x.restore(id)]),statuses=responses.map(response=>response.status);
+  assert.equal(statuses.filter(status=>status===200).length,1);
+  assert(statuses.filter(status=>status!==200).every(status=>[401,503].includes(status)),'A racing request must observe maintenance, an old database epoch or a revoked session');
+  assert.deepEqual(x.app.store.read(),original);
+  assert.equal(readdirSync(x.backupDirectory).filter(file=>file.startsWith('before-restore-')).length,1);
+  assert.equal((await x.restore(id)).status,401,'Replaying with the old session must not restore again');
+  const freshAdmin=await x.login();assert.equal((await x.restore(id,freshAdmin)).status,400,'A used preview must remain unusable after signing in again');
+  assert.deepEqual(x.app.store.read(),original);assert.equal(readdirSync(x.backupDirectory).filter(file=>file.startsWith('before-restore-')).length,1);
+ }finally{await x.close();}
+});
+
+test('Temporary preview cleanup failures cannot turn a committed restore into an error or leave old previews reusable',async()=>{
+ const directories=[],messages=[],originalError=console.error;
+ const x=await httpSafetyFixture({removePreviewDirectory:directory=>{directories.push(directory);throw Error('Synthetic preview cleanup failure');}});
+ try {
+  const original=structuredClone(x.app.store.read()),id=await x.preview(),second=await x.preview();
+  assert.equal((await x.post('/api/action',{action:'product',product:{name:'Replace before cleanup',barcode:'CLEANUP',kind:'other',sell:100,buy:null}},x.admin)).status,200);
+  console.error=(...args)=>messages.push(args);
+  const response=await x.restore(id);console.error=originalError;
+  assert.equal(response.status,200);assert.equal((await response.json()).ok,true);assert.match(response.headers.get('set-cookie'),/Max-Age=0/);
+  assert.deepEqual(x.app.store.read(),original);assert.equal(directories.length,2,'Cleanup should be attempted for every discarded preview');
+  assert.deepEqual(messages,[['Backup preview cleanup failed'],['Backup preview cleanup failed']],'Cleanup logs must be generic and contain no uploaded paths or data');
+  const freshAdmin=await x.login();
+  for(const old of [id,second])assert.equal((await x.restore(old,freshAdmin)).status,400,'All old previews must be consumed immediately after the commit');
+  assert.equal((await fetch(x.base+'/api/state',{headers:{Cookie:freshAdmin.cookie}})).status,200,'Maintenance must always end after a committed restore');
+ }finally{console.error=originalError;await x.close();for(const directory of directories)rmSync(directory,{recursive:true,force:true});}
 });

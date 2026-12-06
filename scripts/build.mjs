@@ -1,4 +1,5 @@
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, rmSync } from "node:fs";
+import { isReleaseContentPath } from './release-content.mjs';
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
 for (const path of [
@@ -15,7 +16,7 @@ for (const path of [
   cpSync(path, `dist/${path}`, {
     recursive: true,
     filter: (source) =>
-      !source.split("/").includes("__pycache__") && !/\.py[co]$/.test(source),
+      isReleaseContentPath(source) && !lstatSync(source).isSymbolicLink(),
   });
 console.log(
   "Standalone application built in dist/; no runtime npm dependencies.",

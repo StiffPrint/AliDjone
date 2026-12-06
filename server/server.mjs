@@ -2,6 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
 import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { statSync, realpathSync, createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -24,6 +26,9 @@ import { salesAnalytics } from "../lib/sales-analytics.mjs";
 import { repairAction, repairView } from "../lib/repairs.mjs";
 import { transferNotifications } from "../lib/transfer-notifications.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
+import { resolveStorageConfig } from "./storage-config.mjs";
+import { createBackupManager } from "./backup-manager.mjs";
+import { receiveBackupUpload } from "./backup-upload.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const errorResponse = (status, message) =>
@@ -36,14 +41,17 @@ const cookies = (request) =>
   );
 
 export async function createApp(options = {}) {
-  const store = new Store(
-    options.database ||
-      process.env.DATABASE_PATH ||
-      join(root, "data/warehouse.sqlite"),
-  );
   const origin =
     options.origin || process.env.PUBLIC_ORIGIN || "http://127.0.0.1:5180";
   const secure = new URL(origin).protocol === "https:";
+  const storage = resolveStorageConfig({...options,production:options.production===true||secure},{root});
+  if(storage.production && realpathSync(storage.database)!=='/var/lib/alidjone/warehouse.sqlite')throw Error('Production использует только /var/lib/alidjone/warehouse.sqlite; обновление базы не выполнялось');
+  const store = new Store(storage.database);
+  const deploymentGuardFile = storage.production ? '/var/lib/alidjone/deployment.guard' : options.deploymentGuardFile || null;
+  function deploymentBlocked() {
+    if(!deploymentGuardFile)return false;
+    try {statSync(deploymentGuardFile);return true;}catch(error){if(error.code==='ENOENT')return false;throw error;}
+  }
   const revision = await readFile(join(root, "REVISION"), "utf8").then(
     (value) => value.trim(),
     (error) => {
@@ -154,17 +162,20 @@ export async function createApp(options = {}) {
       throw errorResponse(400, "Некорректный запрос");
     return value;
   }
-  const backupDirectory = options.backupDirectory || process.env.BACKUP_DIR || join(root,'data/backups');
+  const backupDirectory = storage.backupDirectory;
   let maintenance = false;
   let databaseEpoch = 0;
   let pendingPreviews = 0;
   let pendingDownloads = 0;
   const writeContext = new AsyncLocalStorage();
   function ensureWritable() {
-    if(maintenance || (writeContext.getStore() !== undefined && writeContext.getStore() !== databaseEpoch))
+    if(maintenance || deploymentBlocked() || (writeContext.getStore() !== undefined && writeContext.getStore() !== databaseEpoch))
       throw errorResponse(503,'База обновлена или восстанавливается. Обновите страницу и войдите снова');
   }
   store.beforeWrite = ensureWritable;
+  const backupOptions=typeof options.autoBackup==='object'?options.autoBackup:{};
+  const backups=createBackupManager({database:store.path,directory:backupDirectory,root,enabled:storage.production||Boolean(options.autoBackup),intervalMinutes:backupOptions.intervalMinutes??process.env.BACKUP_INTERVAL_MINUTES??60,retain:backupOptions.retain??process.env.BACKUP_RETAIN??168,changeDelayMs:backupOptions.changeDelayMs??30000,mirrorDirectory:backupOptions.mirrorDirectory??process.env.BACKUP_MIRROR_DIR,canRun:()=>!maintenance&&!deploymentBlocked(),onError:()=>console.error('Automatic backup failed; prior verified copies retained.')});
+  await backups.start();
   const previews = new Map();
   const server = createServer((request, response) => writeContext.run(databaseEpoch, async () => {
     response.setHeader("Cache-Control", "no-store");
@@ -188,8 +199,9 @@ export async function createApp(options = {}) {
       if (request.method === "GET" && path === "/healthz") {
         const ok =
           store.db.prepare("PRAGMA quick_check").get().quick_check === "ok";
-        return json({ ok, revision }, ok ? 200 : 503);
+        return json({ ok, revision, writeBlocked:deploymentBlocked() }, ok ? 200 : 503);
       }
+      if(deploymentBlocked())throw errorResponse(503,'Обновление платформы. Данные сохранены, повторите действие после завершения обновления');
       if (request.method === "GET" && path === "/api/session") {
         try {
           const { user, session } = authenticated(request);
@@ -201,6 +213,20 @@ export async function createApp(options = {}) {
       if (request.method === "POST") {
         if (request.headers.origin !== origin)
           throw errorResponse(403, "Недопустимый источник запроса");
+        if(path==='/api/backup/upload') {
+          const permission=authenticated(request);
+          if(permission.user.role!=='admin')throw new AccessError('Только администратор управляет копиями');
+          if(request.headers['x-csrf-token']!==permission.session.csrf)throw errorResponse(403,'Обновите страницу и повторите действие');
+          if(previews.size+pendingPreviews>=3)throw errorResponse(429,'Слишком много подготовленных копий. Повторите через 10 минут');
+          pendingPreviews++;let uploaded;
+          try {
+            uploaded=await receiveBackupUpload(request);ensureWritable();
+            if(authenticated(request).user.role!=='admin')throw new AccessError('Доступ изменён');
+            const id=token();previews.set(id,{directory:uploaded.directory,file:uploaded.file,user:permission.user.id,expires:Date.now()+600000});
+            return json({id,...uploaded.summary});
+          }catch(error){if(uploaded)await rm(uploaded.directory,{recursive:true,force:true}).catch(()=>{});throw error;}
+          finally{pendingPreviews--;}
+        }
         // Authorize large uploads before buffering their contents.
         if(path === '/api/backup/preview' || path === '/api/catalog/import') {
           const permission=authenticated(request);
@@ -216,7 +242,7 @@ export async function createApp(options = {}) {
         if (path === "/api/admin-recovery") {
           throttle(request, "admin-recovery");
           loginsInFlight++;
-          try { return json(await recoverAdmin(store, recoveryConfig, data)); }
+          try { const result=await recoverAdmin(store, recoveryConfig, data);backups.markDirty();return json(result); }
           finally { loginsInFlight--; }
         }
         if (path === "/api/login") {
@@ -266,6 +292,10 @@ export async function createApp(options = {}) {
         const auth = authenticated(request);
         if (request.headers["x-csrf-token"] !== auth.session.csrf)
           throw errorResponse(403, "Обновите страницу и повторите действие");
+        if(path==='/api/backups/run') {
+          if(auth.user.role!=='admin')throw new AccessError('Только администратор управляет копиями');
+          await backups.run('manual');return json(backups.status());
+        }
         if (path === '/api/backup/preview' || path === '/api/backup/restore') {
           if(auth.user.role !== 'admin')throw new AccessError('Только администратор управляет копиями');
           for(const [key,item] of previews)if(item.expires<Date.now()) {previews.delete(key);await rm(item.directory,{recursive:true,force:true});}
@@ -315,10 +345,15 @@ export async function createApp(options = {}) {
             if(latest.user.role!=='admin' || previews.get(data.id)!==preview || preview.expires<Date.now())throw errorResponse(403,'Подтвердите копию заново');
             restoreDatabase(store.db,preview.file,{lockHeld:restoreLock});
             restoreLock=false;
-            for(const item of previews.values())await rm(item.directory,{recursive:true,force:true});
+            backups.markDirty();
+            // The restore is committed. A failed temporary-file cleanup must
+            // not report a failed restore or leave its previews reusable.
+            const completedPreviews=[...previews.values()];
             previews.clear();
             response.setHeader('Set-Cookie',sessionCookie('',0));
-            await rm(preview.directory,{recursive:true,force:true});
+            const removeDirectory=options.removePreviewDirectory || (directory=>rm(directory,{recursive:true,force:true}));
+            for(const item of completedPreviews)
+              await Promise.resolve().then(()=>removeDirectory(item.directory)).catch(()=>console.error('Backup preview cleanup failed'));
             return json({ok:true,message:'База восстановлена. Войдите с доступом из резервной копии.'});
           } finally {
             if(restoreLock)try{store.db.exec('ROLLBACK');}catch{}
@@ -354,6 +389,7 @@ export async function createApp(options = {}) {
               .run(auth.user.id);
           });
           response.setHeader("Set-Cookie", sessionCookie("", 0));
+          backups.markDirty();
           return json({ ok: true });
         }
         if(path === '/api/catalog/import' && data.apply !== true) {
@@ -378,6 +414,7 @@ export async function createApp(options = {}) {
             hashed = await hashPassword(data.password);
         }
         const requestHash = digest(path + JSON.stringify(data));
+        let committed=false;
         const result = store.transaction(() => {
           const { user } = authenticated(request);
           if(path==='/api/catalog/import' && !priv(user))throw new AccessError('Недостаточно прав');
@@ -428,8 +465,10 @@ export async function createApp(options = {}) {
               "INSERT INTO operations(user_id,key,request_hash,result,created) VALUES(?,?,?,?,?)",
             )
             .run(user.id, key, requestHash, JSON.stringify(record), Date.now());
+          committed=true;
           return record;
         });
+        if(committed)backups.markDirty();
         if(path === "/api/repairs") {
           const user=authenticated(request).user;
           const report=repairView(store.read(),user);
@@ -444,7 +483,10 @@ export async function createApp(options = {}) {
       }
       if (request.method === "GET" && path.startsWith("/api/")) {
         const { user } = authenticated(request);
-        const state = store.read();
+        if(path==='/api/backups/status') {
+          if(user.role!=='admin')throw new AccessError('Сведения о копиях доступны администратору');
+          return json(backups.status());
+        }
         if(path === '/api/backup') {
           if(user.role!=='admin')throw new AccessError('Только администратор скачивает полную копию');
           if(pendingDownloads>=2)throw errorResponse(429,'Копия уже подготавливается. Повторите позже');
@@ -454,13 +496,13 @@ export async function createApp(options = {}) {
             directory=await mkdtemp(join(tmpdir(),'alidjone-backup-'));
             const file=join(directory,'warehouse.sqlite');
             await makeBackup(store.db,file);
-            const bytes=await readFile(file);
             const latest=authenticated(request);
             if(latest.user.role!=='admin')throw new AccessError('Доступ изменён');
             response.writeHead(200,{'Content-Type':'application/vnd.sqlite3','Content-Disposition':'attachment; filename="warehouse-'+new Date().toISOString().slice(0,10)+'.sqlite"'});
-            return response.end(bytes);
-          } finally {pendingDownloads--;if(directory)await rm(directory,{recursive:true,force:true});}
+            await pipeline(createReadStream(file),response);return;
+          } finally {pendingDownloads--;if(directory)await rm(directory,{recursive:true,force:true}).catch(()=>{});}
         }
+        const state = store.read();
         if(path === '/api/transfers/incoming') {
           const params=new URL(request.url,origin).searchParams;
           for(const key of params.keys())if(key!=='shop'||params.getAll(key).length!==1)throw errorResponse(400,'Неизвестный или повторяющийся фильтр входящих');
@@ -514,6 +556,8 @@ export async function createApp(options = {}) {
         "/transfer-notifications.js": ["transfer-notifications.js", "text/javascript"],
         "/workspace-readability.css": ["workspace-readability.css", "text/css"],
         "/transfer-notifications.css": ["transfer-notifications.css", "text/css"],
+        "/data-safety.js": ["data-safety.js", "text/javascript"],
+        "/data-safety.css": ["data-safety.css", "text/css"],
         "/app.js": ["app.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"],
         "/favicon.svg": ["favicon.svg", "image/svg+xml"],
@@ -524,6 +568,7 @@ export async function createApp(options = {}) {
       response.writeHead(200, { "Content-Type": asset[1] + "; charset=utf-8" });
       response.end(request.method === "HEAD" ? undefined : content);
     } catch (error) {
+      if(response.headersSent){response.destroy();return;}
       const status = error.status || (error instanceof AccessError ? 403 : 400);
       if (
         error.code?.startsWith("SQLITE") ||
@@ -551,25 +596,26 @@ export async function createApp(options = {}) {
     }
   },60000);
   cleanup.unref();
-  server.once('close',()=>{clearInterval(cleanup);for(const item of previews.values())rm(item.directory,{recursive:true,force:true}).catch(()=>{});previews.clear();});
-  server.requestTimeout = 15000;
+  server.once('close',()=>{clearInterval(cleanup);backups.stop().catch(()=>{});for(const item of previews.values())rm(item.directory,{recursive:true,force:true}).catch(()=>{});previews.clear();});
+  server.requestTimeout = 120000;
   server.headersTimeout = 10000;
   server.maxHeadersCount = 40;
-  return { server, store, origin };
+  return { server, store, origin, backups };
 }
 
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const app = await createApp();
+  const app = await createApp({production:process.argv.includes('--production')});
   const port = Number(process.env.PORT || 5180);
   app.server.listen(port, process.env.HOST || "127.0.0.1", () =>
     console.log(`AliDjone listening on ${port}`),
   );
   for (const signal of ["SIGTERM", "SIGINT"])
     process.on(signal, () => {
-      app.server.close(() => {
+      app.server.close(async () => {
+        await app.backups.stop();
         app.store.close();
         process.exit(0);
       });

@@ -103,6 +103,7 @@ const doc = (id) => data.documents.find((d) => d.id === id);
 const unit = (id) => data.units.find((u) => u.id === id);
 const total = (p) => p.quantities.reduce((s, q) => s + q, 0);
 let toastTimer;
+const pendingBusinessRequests=new Map();
 function toast(message) {
   $("toast").textContent = message;
   $("toast").className = "show";
@@ -111,11 +112,20 @@ function toast(message) {
 }
 async function api(path, body) {
   const requestSession = session;
+  const bodyText=body?JSON.stringify(body):undefined;
+  let pendingKey=null,operationKey=crypto.randomUUID();
+  if(body&&['/api/action','/api/cash','/api/catalog/import','/api/repairs'].includes(path)) {
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode((requestSession?.user.id||'')+':'+path+':'+bodyText));
+    pendingKey='alidjone.pending.'+[...new Uint8Array(bytes)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+    try {operationKey=sessionStorage.getItem(pendingKey)||pendingBusinessRequests.get(pendingKey)||operationKey;sessionStorage.setItem(pendingKey,operationKey);}catch{operationKey=pendingBusinessRequests.get(pendingKey)||operationKey;}
+    pendingBusinessRequests.set(pendingKey,operationKey);
+  }
+  const forgetPending=()=>{if(pendingKey){pendingBusinessRequests.delete(pendingKey);try{sessionStorage.removeItem(pendingKey);}catch{}}};
   const headers = body
     ? {
         "Content-Type": "application/json",
-        "X-CSRF-Token": session?.csrf || "",
-        "Idempotency-Key": crypto.randomUUID(),
+        "X-CSRF-Token": requestSession?.csrf || "",
+        "Idempotency-Key": operationKey,
       }
     : {};
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -124,7 +134,7 @@ async function api(path, body) {
       r = await fetch(path, {
         method: body ? "POST" : "GET",
         headers,
-        body: body ? JSON.stringify(body) : undefined,
+        body: bodyText,
       });
     } catch (error) {
       if (!attempt) continue;
@@ -147,7 +157,7 @@ async function api(path, body) {
       }
       throw Error(d.error || "Ошибка запроса");
     }
-    return d;
+    forgetPending();return d;
   }
 }
 async function act(body, next) {
@@ -223,6 +233,7 @@ function storeOptions(selected, restrict = true) {
     .join("");
 }
 function loginScreen() {
+  if(typeof clearDataSafety==='function')clearDataSafety();
   if(typeof clearServicesWorkspace==='function')clearServicesWorkspace();
   if ($("dialog")?.open) $("dialog").close();
   if ($("form")) $("form").innerHTML = "";
@@ -298,7 +309,7 @@ function changePassword() {
 }
 
 function go(value) {
-  if (scanPending) return toast("Дождитесь сохранения");
+  if (scanPending||busy) return toast("Дождитесь сохранения");
   if(value === "repairs" && typeof repairsGoHome === "function") repairsGoHome();
   tab = value;
   currentDoc = null;
@@ -1277,7 +1288,8 @@ async function adminHome() {
           `<button class="doc-link" onclick="editUser('${u.id}')"><div class="doc-main"><span class="person-icon">${esc(u.name[0])}</span><div><b>${esc(u.name)}</b><span>${roles[u.role]}${u.shop !== null ? " · " + esc(data.shops[u.shop]) : ""}</span></div></div><span class="status ${u.active ? "received" : "cancelled"}">${u.active ? "Активен" : "Отключён"}</span></button>`,
       )
       .join("")}</div>`;
-    root.insertAdjacentHTML('beforeend', `<section class="panel"><h2>Сохранность данных</h2><p>Полная копия содержит склад, документы, сотрудников и защищённые пароли. Храните её в безопасном месте.</p><a class="primary" href="/api/backup">Скачать полную копию</a><button class="secondary" onclick="restoreBackupDialog()">Восстановить из копии</button></section>`);
+    root.insertAdjacentHTML('beforeend', `<section class="panel data-safety-panel"><h2>Сохранность данных</h2><div id="data-safety-status"><p>Проверяем резервные копии…</p></div></section>`);
+    if(typeof dataSafetyMount==='function')dataSafetyMount();
   } catch (e) {
     root.innerHTML = '<div class="error">' + esc(e.message) + "</div>";
   }
@@ -1316,13 +1328,14 @@ const cashTypes = {
   withdrawal: "Изъятие",
   expense: "Расход",
   transfer: "Перевод между кассами",
+  repair_payment: "Выплата затрат ремонта",
 };
 function cashDialog() {
   show(
     `<h2>Кассовая операция</h2><form><label>Магазин<select name="shop">${storeOptions(scopeShop() >= 0 ? scopeShop() : 0)}</select></label><label>Тип<select name="type">${Object.entries(
       cashTypes,
     )
-      .filter(([k]) => cashier() ? k === "deposit" : k !== "transfer" && (priv() || k !== "opening"))
+      .filter(([k]) => cashier() ? k === "deposit" : k !== "transfer" && k !== "repair_payment" && (priv() || k !== "opening"))
       .map(([k, v]) => `<option value="${k}">${v}</option>`)
       .join(
         "",
@@ -1372,13 +1385,13 @@ async function saveCash(body) {
 }
 
 function restoreBackupDialog() {
- show(`<h2>Восстановление базы</h2><p>Все текущие данные будут заменены данными копии. Перед заменой сервер сохранит текущую базу. Все сотрудники выйдут из аккаунтов.</p><form><label>Полная копия SQLite (до 16 МБ)<input type="file" name="backup" accept=".sqlite,.sqlite3,.db" required></label><button type="submit" class="primary" data-submit>Проверить копию</button></form>`,async(values,form)=>{
+ show(`<h2>Восстановление базы</h2><p>Все текущие данные будут заменены данными копии. Перед заменой сервер сохранит текущую базу. Все сотрудники выйдут из аккаунтов.</p><form><label>Полная копия SQLite (до 128 МБ)<input type="file" name="backup" accept=".sqlite,.sqlite3,.db" required></label><button type="submit" class="primary" data-submit>Проверить копию</button></form>`,async(values,form)=>{
   const file=form.elements.backup.files[0];
-  if(!file || file.size>16*1024*1024)return toast('Выберите копию до 16 МБ');
+  if(!file || file.size>128*1024*1024)return toast('Выберите копию до 128 МБ');
   const button=form.querySelector('button');button.disabled=true;
   try {
-   const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
-   const result=await api('/api/backup/preview',{file:encoded});
+   const owner=session,response=await fetch('/api/backup/upload',{method:'POST',headers:{'Content-Type':'application/vnd.sqlite3','X-CSRF-Token':session.csrf},body:file});
+   const result=await response.json();if(owner!==session)return;if(!response.ok)throw Error(result.error||'Не удалось проверить копию');
    show(`<h2>Копия проверена</h2><p>Товаров: ${result.counts.products}. Экземпляров: ${result.counts.units}. Документов: ${result.counts.documents}. Сотрудников: ${result.counts.staff}. Ремонтов: ${result.counts.repairs||0}.</p>${result.version===1?'<p class="notice">Копия прежней версии: заказов ремонта в ней нет.</p>':''}<p>После восстановления используйте логин и пароль, сохранённые в этой копии.</p><form><label>Ваш текущий пароль администратора<input type="password" name="password" autocomplete="current-password" required></label><label>Введите ВОССТАНОВИТЬ<input name="confirmation" required></label><button type="submit" class="primary" data-submit>Заменить базу данными копии</button></form>`,async(values,form)=>{
     const button=form.querySelector('button');button.disabled=true;
     try {await api('/api/backup/restore',{id:result.id,password:values.get('password'),confirm:values.get('confirmation')});location.reload();}

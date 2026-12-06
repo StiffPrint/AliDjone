@@ -28,7 +28,7 @@ jobs:
       - name: Deployment extraction and rollback tests
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
       - name: Shell syntax
-        run: bash -n scripts/deploy-ci.sh && sh -n deploy/ssh-entrypoint.sh
+        run: bash -n scripts/deploy-ci.sh && bash -n scripts/offsite-backup.sh && sh -n deploy/ssh-entrypoint.sh
       - name: Install isolated browser tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/alidjone-browser" --no-package-lock --no-audit --no-fund playwright@1.63.0
@@ -36,7 +36,16 @@ jobs:
       - name: Browser scenarios
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/alidjone-browser/node_modules/playwright/index.mjs
-        run: node tests/browser.mjs
+        run: |
+          for scenario in \
+            browser platform-browser analytics-browser backup-browser \
+            repair-browser repair-usability-browser lab-browser \
+            pos-improvements-browser pos-product-selection-browser \
+            service-stock-separation-browser transfer-notifications-browser \
+            operations-readiness-browser
+          do
+            node "tests/$scenario.mjs"
+          done
       - run: npm run build
       - name: Package the verified commit
         env:
