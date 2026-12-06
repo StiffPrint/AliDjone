@@ -98,6 +98,7 @@ const roles = {
 const priv = () => ["admin", "leader"].includes(session?.user.role);
 const canStore = (s) => priv() || session.user.shop === s;
 const prod = (id) => data.products.find((p) => p.id === id);
+const stockProducts = () => data.products.filter((p) => p.kind !== "service");
 const doc = (id) => data.documents.find((d) => d.id === id);
 const unit = (id) => data.units.find((u) => u.id === id);
 const total = (p) => p.quantities.reduce((s, q) => s + q, 0);
@@ -329,7 +330,7 @@ function render() {
   return heading+`<button class="nav ${active===value?'active':''}" onclick="go('${value}')"><span class="nav-icon">${icon}</span><span class="nav-text">${label}</span>${value==='transfer'&&incoming().length?'<span class="nav-count">'+incoming().length+'</span>':''}</button>`;
  }).join('');
  const scopeLabel=scopeShop()<0?'Все магазины':data.shops[scopeShop()];
- $('app').innerHTML=`<div class="shell lab-shell"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div><div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${data.products.reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header><div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div><div class="header-actions"><span id="transfer-notification-bell"></span><button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header><div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div><div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div><div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div><div id="transfer-notification-banner"></div><section class="content" id="content"></section></main></div>`;
+ $('app').innerHTML=`<div class="shell lab-shell"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div><div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${stockProducts().reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header><div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div><div class="header-actions"><span id="transfer-notification-bell"></span><button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header><div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div><div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div><div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div><div id="transfer-notification-banner"></div><section class="content" id="content"></section></main></div>`;
  if(tab==='home')cashier()?posScreen():home();
  else if(tab==='pos')posScreen();
  else if(tab==='repairs')typeof repairsScreen==='function'?repairsScreen():$('content').innerHTML='<div class="panel small-empty">Модуль ремонта подключается…</div>';
@@ -361,7 +362,7 @@ function workspaceLauncherResults(query) {
  const q=String(query||'').trim().toLowerCase();
  const nav=workspaceNav().filter(item=>!q||item[2].toLowerCase().includes(q));
  const products=q?catalogMatches(data.products,q).slice(0,6):[];
- $('workspace-results').innerHTML=`${nav.length?'<div class="launcher-category">Разделы и действия</div>':''}${nav.map(([value,icon,label])=>`<button class="launcher-row" onclick="workspaceLaunch('${value}')"><span>${icon}</span><b>${label}</b><small>Открыть →</small></button>`).join('')}${products.length?'<div class="launcher-category">Товары и услуги</div>':''}${products.map(p=>`<button class="launcher-row" onclick="$('dialog').close();go('products');productDetails('${p.id}')"><span>${p.kind==='service'?'⌁':'▣'}</span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></button>`).join('')}${!nav.length&&!products.length?'<div class="quiet-empty"><b>Не нашли совпадений</b><p>Попробуйте название раздела, товара или штрихкод.</p></div>':''}`;
+ $('workspace-results').innerHTML=`${nav.length?'<div class="launcher-category">Разделы и действия</div>':''}${nav.map(([value,icon,label])=>`<button class="launcher-row" onclick="workspaceLaunch('${value}')"><span>${icon}</span><b>${label}</b><small>Открыть →</small></button>`).join('')}${products.length?'<div class="launcher-category">Товары и услуги</div>':''}${products.map(p=>`<button class="launcher-row" onclick="$('dialog').close();go('${p.kind==='service'?'services':'products'}');productDetails('${p.id}')"><span>${p.kind==='service'?'⌁':'▣'}</span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></button>`).join('')}${!nav.length&&!products.length?'<div class="quiet-empty"><b>Не нашли совпадений</b><p>Попробуйте название раздела, товара или штрихкод.</p></div>':''}`;
 }
 document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&session?.user){event.preventDefault();workspaceLauncher();}});
 
@@ -376,7 +377,7 @@ async function refresh() {
 }
 function products() {
   filter = scopeShop();
-  const count = data.products.reduce(
+  const count = stockProducts().reduce(
       (s, p) => s + (filter < 0 ? total(p) : p.quantities[filter]),
       0,
     ),
@@ -402,7 +403,7 @@ function products() {
           0,
         );
   $("content").innerHTML =
-    `<div class="heading"><div><div class="eyebrow">КАТАЛОГ И ОСТАТКИ</div><h1>Товары на складе</h1><p>Позиции, экземпляры и движение между магазинами.</p></div>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div><div class="catalog-summary"><span><b>${data.products.filter(p=>p.kind!=="service").length}</b> позиций</span><span><b>${count}</b> единиц на складе</span><span><b>${transit}</b> единиц в пути</span></div><div class="panel"><div class="toolbar"><div class="tabs">${["Все магазины", ...data.shops].map((n, i) => ((i === 0 ? priv() : canStore(i - 1)) ? `<button class="${filter === i - 1 ? "selected" : ""}" onclick="selectShop(${i - 1},'products')">${esc(n)}</button>` : "")).join("")}</div>${button("↓ Остатки CSV", "exportCSV()", "export")}${priv() ? button("↑ Импорт каталога", "catalogImportDialog()", "export") + button("↓ Каталог CSV", "exportCatalogCSV()", "export") : ""}</div><div class="filters"><label class="search"><input id="search" value="${esc(search)}" placeholder="Название, штрих-код или серийный номер" oninput="search=this.value;productRows()"></label></div><div id="product-rows"></div></div><footer>Создание позиции не меняет остаток<span>Товар появляется после проведения приёмки</span></footer>`;
+    `<div class="heading"><div><div class="eyebrow">КАТАЛОГ И ОСТАТКИ</div><h1>Товары на складе</h1><p>Позиции, экземпляры и движение между магазинами.</p></div>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div><div class="catalog-summary"><span><b>${stockProducts().length}</b> позиций</span><span><b>${count}</b> единиц на складе</span><span><b>${transit}</b> единиц в пути</span></div><div class="panel"><div class="toolbar"><div class="tabs">${["Все магазины", ...data.shops].map((n, i) => ((i === 0 ? priv() : canStore(i - 1)) ? `<button class="${filter === i - 1 ? "selected" : ""}" onclick="selectShop(${i - 1},'products')">${esc(n)}</button>` : "")).join("")}</div>${button("↓ Остатки CSV", "exportCSV()", "export")}${priv() ? button("↑ Импорт каталога", "catalogImportDialog()", "export") + button("↓ Каталог CSV", "exportCatalogCSV()", "export") : ""}</div><div class="filters"><label class="search"><input id="search" value="${esc(search)}" placeholder="Название, штрих-код или серийный номер" oninput="search=this.value;productRows()"></label></div><div id="product-rows"></div></div><footer>Создание позиции не меняет остаток<span>Товар появляется после проведения приёмки</span></footer>`;
   productRows();
 }
 let availabilityQuery = "";
@@ -411,15 +412,15 @@ function availabilityScreen() {
   availabilityRows();
 }
 function availabilityRows() {
-  const rows = catalogMatches(data.products.filter(p=>p.kind!=="service"), availabilityQuery).filter(p =>
+  const rows = catalogMatches(stockProducts(), availabilityQuery).filter(p =>
     phoneFilters.every(([key]) => !catalogSpecs[key] || specKey(p,key) === catalogSpecs[key]));
   $("availability-rows").innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Комплектация</th>${data.shops.map(shop=>`<th>${esc(shop)}</th>`).join("")}<th>В пути</th></tr></thead><tbody>${rows.map(p=>`<tr><td><b>${esc(positionLabel(p))}</b><small>${esc(specSummary(p) || p.barcode)}</small></td>${p.availability.shops.map(n=>`<td>${n}</td>`).join("")}<td>${p.availability.transit}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">По этим параметрам товаров нет</div>';
 }
 function productRows() {
   const q = search.toLowerCase(),
-    rows = data.products.filter(
+    rows = stockProducts().filter(
       (p) =>
-        p.kind !== "service" && (filter < 0 || p.quantities[filter] > 0) &&
+        (filter < 0 || p.quantities[filter] > 0) &&
         [
           positionLabel(p),
           p.sku, p.brand, p.barcode,
@@ -431,7 +432,7 @@ function productRows() {
     );
   $("product-rows").innerHTML = rows.length
     ? `<div class="table-wrap"><table><thead><tr><th>ПОЗИЦИЯ</th><th>ШТРИХ-КОД</th><th>ОСТАТОК</th>${priv() ? "<th>ЗАКУПКА / ШТ.</th>" : ""}<th>ПРОДАЖА / ШТ.</th><th></th></tr></thead><tbody>${rows.map((p) => `<tr><td><button class="item-title" onclick="productDetails('${p.id}')">${esc(positionLabel(p))}</button><small>${productType(p)}</small></td><td class="codes">${esc(p.barcode)}</td><td><b>${filter < 0 ? total(p) : p.quantities[filter]} шт.</b><small>${p.availability.shops.map((n, i) => esc(data.shops[i]) + ": " + n).join(" · ")}</small></td>${priv() ? `<td>${money(p.buy)}</td>` : ""}<td>${money(p.sell)}</td><td>${button("Открыть", `productDetails('${p.id}')`)}</td></tr>`).join("")}</tbody></table></div>`
-    : `<div class="empty"><h2>${data.products.length ? "Позиции не найдены" : "Создайте первую позицию"}</h2><p>После создания добавьте её в приёмку и внесите товары.</p>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div>`;
+    : `<div class="empty"><h2>${stockProducts().length ? "Позиции не найдены" : "Создайте первую позицию"}</h2><p>После создания добавьте её в приёмку и внесите товары.</p>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div>`;
 }
 const phoneFilters=[
  ['color','Цвет'],
@@ -499,13 +500,13 @@ function addProductColor(panel){
 const productType = p => ({phone:'Телефон',other:'Аксессуар',service:'Услуга'}[p.kind] || 'Товар');
 function editProduct(id, returnDoc, defaultKind="phone") {
  const p=prod(id)||{name:'',brand:'',sku:'',barcode:'',kind:defaultKind,buy:null,sell:0,posFavorite:false};
- show(`<h2>${id?'Карточка позиции':'Новая позиция'}</h2><p>Для каждого цвета и объёма памяти создавайте отдельную комплектацию.</p><form>
+ show(`<h2>${p.kind==='service'?(id?'Карточка услуги':'Новая услуга'):(id?'Карточка позиции':'Новая позиция')}</h2><p>${p.kind==='service'?'Укажите название, код и цену услуги.':'Для каждого цвета и объёма памяти создавайте отдельную комплектацию.'}</p><form>
  <div class="grid2"><label>Бренд<input name="brand" maxlength="100" value="${esc(p.brand)}" placeholder="Например, Samsung"></label><label>Модель / наименование<input name="name" required maxlength="200" value="${esc(p.name)}" placeholder="Например, Galaxy A55"></label></div>
- <label>Тип<select name="kind" onchange="this.form.querySelector('[data-phone-specs]').hidden=this.value!=='phone';this.form.querySelector('[data-service-specs]').hidden=this.value!=='service'"><option value="phone" ${p.kind==='phone'?'selected':''}>Телефон — серийные номера</option><option value="other" ${p.kind==='other'?'selected':''}>Аксессуар — количество</option><option value="service" ${p.kind==='service'?'selected':''}>Услуга — без складского остатка</option></select></label>
+ <label>Тип<select name="kind" onchange="this.form.querySelector('[data-phone-specs]').hidden=this.value!=='phone';this.form.querySelector('[data-service-specs]').hidden=this.value!=='service';this.form.querySelectorAll('[data-stock-price]').forEach(node=>node.hidden=this.value==='service')"><option value="phone" ${p.kind==='phone'?'selected':''}>Телефон — серийные номера</option><option value="other" ${p.kind==='other'?'selected':''}>Аксессуар — количество</option><option value="service" ${p.kind==='service'?'selected':''}>Услуга — без складского остатка</option></select></label>
  <div class="grid2"><label>Артикул<input name="sku" maxlength="100" value="${esc(p.sku)}"></label><label>Штрихкод / код услуги<input name="barcode" required maxlength="100" value="${esc(p.barcode)}"></label></div>
  <div data-phone-specs ${p.kind==='phone'?'':'hidden'}><label>Цвет<select name="color">${productColorOptions(p.color)}</select></label><button class="secondary" type="button" onclick="this.nextElementSibling.hidden=false;this.nextElementSibling.querySelector('input').focus()">＋ Добавить цвет</button><div class="new-product-color" hidden><label>Новый цвет<input maxlength="60" placeholder="Название цвета" onkeydown="if(event.key==='Enter'){event.preventDefault();addProductColor(this.closest('.new-product-color'))}"></label><button class="secondary" type="button" onclick="addProductColor(this.parentElement)">Добавить</button></div><div class="grid2"><label>Встроенная память<select name="storageGb">${memoryOptions([16,32,64,128,256,512,1024],p.storageGb)}</select></label><label>ОЗУ<select name="ramGb">${memoryOptions([2,3,4,6,8,12,16],p.ramGb)}</select></label></div></div>
  <div data-service-specs ${p.kind==='service'?'':'hidden'}><label class="service-favorite-field"><input name="posFavorite" type="checkbox" ${p.posFavorite===true?'checked':''}> Показывать быстрой кнопкой в кассе</label><p class="hint">Все услуги доступны через поиск. Здесь выбираются только часто используемые.</p></div>
- <div class="grid2">${priceInput('sell','Розничная цена, ₽',p.sell)}${priceInput('buy','Ориентировочная закупка, ₽',p.buy,true)}</div><p class="hint">Ориентировочная закупка — справочная. Фактическую стоимость указывайте в каждой приёмке. Услуги не меняют склад.</p><button type="submit" class="primary full" data-submit>Сохранить позицию</button></form>`,(f,form)=>{
+ <div class="grid2">${priceInput('sell',p.kind==='service'?'Цена услуги, ₽':'Розничная цена, ₽',p.sell)}<div data-stock-price ${p.kind==='service'?'hidden':''}>${priceInput('buy','Ориентировочная закупка, ₽',p.buy,true)}</div></div><p class="hint" data-stock-price ${p.kind==='service'?'hidden':''}>Ориентировочная закупка — справочная. Фактическую стоимость указывайте в каждой приёмке.</p><button type="submit" class="primary full" data-submit>Сохранить позицию</button></form>`,(f,form)=>{
  try {
   const panel=form.querySelector('.new-product-color');if(panel&&!panel.hidden&&panel.querySelector('input').value.trim()){addProductColor(panel);f=new FormData(form);}
   const body={id,brand:f.get('brand'),name:f.get('name'),sku:f.get('sku'),barcode:f.get('barcode'),kind:f.get('kind'),sell:price(f,'sell'),buy:price(f,'buy',true)};
@@ -516,6 +517,7 @@ function editProduct(id, returnDoc, defaultKind="phone") {
  });
 }
 function productDetails(id) {
+  if (prod(id)?.kind === "service") return serviceDetails(id);
   const p = prod(id),
     units = data.units.filter((u) => u.product === id),
     docs = data.documents.filter((d) => d.lines.some((l) => l.product === id));
@@ -685,7 +687,7 @@ function addLine(id, presetProduct) {
     act({ action: "line", id, product: productId, quantity: 1 }, open);
   }
   function update() {
-    const matches = catalogMatches(data.products.filter(p=>p.kind!=="service"), input.value);
+    const matches = catalogMatches(stockProducts(), input.value);
     status.textContent = matches.length
       ? "Найдено позиций: " + matches.length
       : "Товар не найден. Проверьте код или создайте новую позицию.";
@@ -709,7 +711,7 @@ function addLine(id, presetProduct) {
       return;
     }
     const exact = data.products.filter((p) => p.kind!=="service" && p.barcode.toLowerCase() === q);
-    const matches = exact.length ? exact : catalogMatches(data.products.filter(p=>p.kind!=="service"), q);
+    const matches = exact.length ? exact : catalogMatches(stockProducts(), q);
     if (matches.length === 1) {
       choose(matches[0].id);
       return;
@@ -1101,7 +1103,7 @@ function exportCSV() {
       ...(priv() ? ["Ориентировочная закупка"] : []),
       "Продажа за штуку",
     ],
-    ...data.products.filter(p=>p.kind!=="service").flatMap((p) =>
+    ...stockProducts().flatMap((p) =>
       data.shops.map((n, i) => [
         p.name,
         p.barcode, p.brand || "", p.sku || "", productType(p), p.color || "", p.storageGb || "", p.ramGb || "",
@@ -1250,7 +1252,7 @@ async function adminHome() {
   try {
     users = await api("/api/users");
     if (tab !== "admin" || root !== $("content")) return;
-    const unknown = data.products.filter((p) => p.buy === null),
+    const unknown = stockProducts().filter((p) => p.buy === null),
       missingManagers = data.shops
         .map((name, i) => ({ name, i }))
         .filter(
@@ -1264,7 +1266,7 @@ async function adminHome() {
         const managers = users.filter(
           (u) => u.active && u.role === "manager" && u.shop === i,
         );
-        return `<div class="store-admin"><span class="store-symbol">▣</span><div><h3>${esc(n)}</h3><p>${managers.length ? managers.map((u) => esc(u.name)).join(", ") : "Менеджер ещё не назначен"}</p></div><b>${data.products.reduce((n, p) => n + p.quantities[i], 0)} <small>шт.</small></b></div>`;
+        return `<div class="store-admin"><span class="store-symbol">▣</span><div><h3>${esc(n)}</h3><p>${managers.length ? managers.map((u) => esc(u.name)).join(", ") : "Менеджер ещё не назначен"}</p></div><b>${stockProducts().reduce((n, p) => n + p.quantities[i], 0)} <small>шт.</small></b></div>`;
       })
       .join(
         "",
@@ -1281,7 +1283,7 @@ async function adminHome() {
   }
 }
 function showUnknownPurchases() {
-  const rows = data.products.filter((p) => p.buy === null);
+  const rows = stockProducts().filter((p) => p.buy === null);
   show(
     `<h2>Неизвестные закупочные цены</h2><p>Заполните цены, когда появятся данные о закупке.</p>${rows.map((p) => `<button class="doc-link" onclick="editProduct('${p.id}')"><div><b>${esc(positionLabel(p))}</b><span>${esc(p.barcode)}</span></div><span class="status partial">Указать цену →</span></button>`).join("") || '<div class="quiet-empty"><b>Все цены заполнены</b></div>'}`,
   );
@@ -1443,7 +1445,7 @@ function posResults() {
  if(posActiveSuggestion>=rows.length)posActiveSuggestion=-1;
  if(posActiveSuggestion>=0)input.setAttribute('aria-activedescendant','pos-suggestion-'+posActiveSuggestion);else input.removeAttribute('aria-activedescendant');
  list.innerHTML=rows.length?rows.map((row,index)=>`<button type="button" role="option" id="pos-suggestion-${index}" aria-selected="${index===posActiveSuggestion}" class="pos-suggestion ${index===posActiveSuggestion?'is-active':''}" onpointerdown="event.preventDefault()" onclick="posChooseSuggestion(${index})"><span><b>${esc(positionLabel(row.product))}</b><small>${row.type==='serial'?'Экземпляр · '+esc(row.serial):row.product.kind==='service'?'Услуга · '+esc(row.product.barcode):esc(row.product.barcode)+' · '+row.product.quantities[scopeShop()]+' шт.'}</small></span><strong>${money(row.product.sell)}</strong></button>`).join(''):'<div class="pos-search-empty">Ничего не найдено. Проверьте код или откройте наличие других точек.</div>';
- const goods=data.products.filter(p=>p.kind!=='service'&&p.quantities[scopeShop()]>0);
+ const goods=stockProducts().filter(p=>p.quantities[scopeShop()]>0);
  $('pos-results').innerHTML=`<details class="pos-catalog" ${posQuery?'':'open'}><summary>Товары на точке <span>${goods.length}</span></summary><div class="pos-product-list">${goods.slice(0,40).map(p=>`<button type="button" class="product-search-row" onclick="posAddProduct('${p.id}')"><span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)} · ${p.quantities[scopeShop()]} шт.</small></span><strong>${money(p.sell)}</strong></button>`).join('')||'<p class="hint">Доступных товаров пока нет. Примите входящее перемещение или поступление.</p>'}</div></details>`;
 }
 document.addEventListener('pointerdown',event=>{if($('pos-suggestions')&&!event.target.closest('.pos-search-anchor'))posCloseSuggestions();});
@@ -1513,7 +1515,7 @@ function inventoryScreen() {
  const d=currentDoc&&doc(currentDoc);
  if(d?.type==='inventory') {
   const editable=d.status==='draft';
-  $('content').innerHTML=`<div class="heading"><div><button class="export" onclick="currentDoc=null;inventoryScreen()">← Инвентаризации</button><h1>Инвентаризация №${d.number}</h1><p>${esc(data.shops[d.shop])} · ${esc(d.reason)} · ${statuses[d.status]}</p></div>${editable?button('Завершить инвентаризацию',`postInventory('${d.id}')`,'primary')+button('Отменить пересчёт',`cancelDoc('${d.id}')`):''}</div><div class="notice">Сначала пересчитайте позиции. У телефонов отмечайте реально найденные серийники. Если склад изменился после начала пересчёта, отмените черновик и начните новую инвентаризацию. Неизвестный серийник оформляется обычной приёмкой.</div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Позиция</th><th>По учёту</th><th>Факт</th><th>Расхождение</th><th></th></tr></thead><tbody>${data.products.filter(p=>p.kind!=='service').map(p=>{const line=d.lines.find(l=>l.product===p.id);return `<tr><td><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></td><td>${line?.expected??p.quantities[d.shop]}</td><td>${line?line.quantity:'Не считали'}</td><td>${line?((line.variance>0?'+':'')+line.variance):'—'}</td><td>${editable?button(line?'Пересчитать':'Указать факт',`inventoryCountDialog('${d.id}','${p.id}')`):''}</td></tr>`;}).join('')}</tbody></table></div></section>${d.correctedDocuments?.length?`<section class="panel"><h2>Документы корректировки</h2>${d.correctedDocuments.map(id=>{const linked=doc(id);return linked?docRow(linked):'';}).join('')}</section>`:''}`;
+  $('content').innerHTML=`<div class="heading"><div><button class="export" onclick="currentDoc=null;inventoryScreen()">← Инвентаризации</button><h1>Инвентаризация №${d.number}</h1><p>${esc(data.shops[d.shop])} · ${esc(d.reason)} · ${statuses[d.status]}</p></div>${editable?button('Завершить инвентаризацию',`postInventory('${d.id}')`,'primary')+button('Отменить пересчёт',`cancelDoc('${d.id}')`):''}</div><div class="notice">Сначала пересчитайте позиции. У телефонов отмечайте реально найденные серийники. Если склад изменился после начала пересчёта, отмените черновик и начните новую инвентаризацию. Неизвестный серийник оформляется обычной приёмкой.</div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Позиция</th><th>По учёту</th><th>Факт</th><th>Расхождение</th><th></th></tr></thead><tbody>${stockProducts().map(p=>{const line=d.lines.find(l=>l.product===p.id);return `<tr><td><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></td><td>${line?.expected??p.quantities[d.shop]}</td><td>${line?line.quantity:'Не считали'}</td><td>${line?((line.variance>0?'+':'')+line.variance):'—'}</td><td>${editable?button(line?'Пересчитать':'Указать факт',`inventoryCountDialog('${d.id}','${p.id}')`):''}</td></tr>`;}).join('')}</tbody></table></div></section>${d.correctedDocuments?.length?`<section class="panel"><h2>Документы корректировки</h2>${d.correctedDocuments.map(id=>{const linked=doc(id);return linked?docRow(linked):'';}).join('')}</section>`:''}`;
   return;
  }
  const inventories=data.documents.filter(d=>d.type==='inventory'&&inShop(d)).slice().reverse();

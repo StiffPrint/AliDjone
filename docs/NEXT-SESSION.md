@@ -42,10 +42,14 @@ Gitremote лаборатории указывает на локальную ис
 четыре шага ремонта и подбор запчастей. Нажатие «Ремонты» сбрасывает карточку
 на доску. Новые и старые услуги без posFavorite не закреплены автоматически.
 Перед доработкой дополнительный backup ../_backups/lab-before-usability-*.
+Услуги также отделены в публичной проекции /api/state: складских полей
+quantities/availability/balances[id] для service нет. Внутренние данные SQLite
+и история не удаляются. На клиенте stockProducts() выбирает только товары;
+productDetails(service) направляет на serviceDetails(), без остатков по точкам.
 
-Проверки:61 Node-тест,4 Python-теста, синтаксисJS и сборка;
+Проверки:62 Node-тест,4 Python-теста, синтаксисJS и сборка;
 браузеры platform,analytics,lab,repair,repair-usability,pos-improvements,
-transfer-notifications на временных базах. Ранее также baseline и backup.
+transfer-notifications,service-stock-separation на временных базах. Ранее также baseline и backup.
 Скриншоты outputs/browser/pos-search-dropdown-*, repair-usability-*.
 
 ## Ограничения и следующие решения
