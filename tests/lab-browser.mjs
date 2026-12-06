@@ -12,7 +12,7 @@ const before=app.store.read(),s=structuredClone(before),admin=s.staff[0];
 const run=body=>apply(s,body,admin);
 const phone=run({action:'product',product:{brand:'Samsung',name:'Galaxy A55',sku:'A55-256',barcode:'LAB-PHONE',kind:'phone',ramGb:16,storageGb:256,color:'Синий',sell:3999000,buy:9000000}});
 const accessory=run({action:'product',product:{brand:'Baseus',name:'Чехол прозрачный',sku:'CASE-CLEAR',barcode:'LAB-CASE',kind:'other',sell:149000,buy:50000}});
-const service=run({action:'product',product:{brand:'',name:'Наклейка стекла',sku:'GLASS',barcode:'LAB-SERVICE',kind:'service',sell:79000,buy:null}});
+const service=run({action:'product',product:{brand:'',name:'Наклейка стекла',sku:'GLASS',barcode:'LAB-SERVICE',kind:'service',sell:79000,buy:null,posFavorite:true}});
 const camera=run({action:'product',product:{brand:'',name:'Замена камеры',sku:'CAMERA',barcode:'LAB-CAMERA',kind:'service',sell:699000,buy:null}});
 const receipt=run({action:'create',type:'receipt',shop:0});run({action:'line',id:receipt,product:phone,buy:2600000});
 for(const serial of ['LAB-SERIAL-1','LAB-SERIAL-2','LAB-SERIAL-3'])run({action:'scan',id:receipt,line:s.documents.at(-1).lines[0].id,serial});

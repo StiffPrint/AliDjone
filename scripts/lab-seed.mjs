@@ -24,10 +24,10 @@ export async function seedLaboratory(origin, credentials) {
   ['case',{brand:'Nillkin',name:'Чехол SoftTouch',sku:'CASE-SOFT',barcode:'690204001005',kind:'other',sell:89900,buy:null}],
   ['camera',{brand:'Apple',name:'Камера iPhone13 · запчасть',sku:'PART-IP13-CAMERA',barcode:'LAB-PART-CAMERA',kind:'other',sell:450000,buy:null}],
   ['screen',{brand:'Samsung',name:'Дисплей Galaxy A55 · запчасть',sku:'PART-A55-SCREEN',barcode:'LAB-PART-SCREEN',kind:'other',sell:590000,buy:null}],
-  ['glue',{brand:'',name:'Наклейка стекла',sku:'SERVICE-GLASS',barcode:'LAB-SERVICE-GLASS',kind:'service',sell:99000,buy:null}],
+  ['glue',{brand:'',name:'Наклейка стекла',sku:'SERVICE-GLASS',barcode:'LAB-SERVICE-GLASS',kind:'service',posFavorite:true,sell:99000,buy:null}],
   ['repair',{brand:'',name:'Ремонт телефона',sku:'SERVICE-REPAIR',barcode:'LAB-SERVICE-REPAIR',kind:'service',sell:150000,buy:null}],
   ['cameraService',{brand:'',name:'Замена камеры',sku:'SERVICE-CAMERA',barcode:'LAB-SERVICE-CAMERA',kind:'service',sell:350000,buy:null}],
-  ['diagnostic',{brand:'',name:'Диагностика телефона',sku:'SERVICE-DIAG',barcode:'LAB-SERVICE-DIAG',kind:'service',sell:50000,buy:null}],
+  ['diagnostic',{brand:'',name:'Диагностика телефона',sku:'SERVICE-DIAG',barcode:'LAB-SERVICE-DIAG',kind:'service',posFavorite:true,sell:50000,buy:null}],
  ];
  const products={};for(const [key,product]of definitions)products[key]=await action({action:'product',product});
  async function receive(shop,entries){const id=await action({action:'create',type:'receipt',shop});for(const [key,quantity,buy,serials=[]]of entries){await action({action:'line',id,product:products[key],quantity,buy});const current=(await request(owner,'/api/state')).value;const line=current.documents.find(d=>d.id===id).lines.find(l=>l.product===products[key]);for(const serial of serials)await action({action:'scan',id,line:line.id,serial});}await action({action:'post',id});return id;}

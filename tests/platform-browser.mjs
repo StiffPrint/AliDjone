@@ -12,7 +12,7 @@ const before=app.store.read(),state=structuredClone(before),admin=state.staff[0]
 const run=body=>apply(state,body,admin);
 const phone=run({action:'product',product:{brand:'Samsung',name:'Galaxy A55',sku:'A55-TEST',barcode:'PHONE-001',kind:'phone',color:'Чёрный',storageGb:256,ramGb:16,buy:999999,sell:20000}});
 const accessory=run({action:'product',product:{brand:'Baseus',name:'Чехол',sku:'CASE-TEST',barcode:'CASE-001',kind:'other',buy:999999,sell:1000}});
-const service=run({action:'product',product:{brand:'',name:'Наклейка стекла',sku:'SERVICE-TEST',barcode:'SERVICE-001',kind:'service',buy:null,sell:500}});
+const service=run({action:'product',product:{brand:'',name:'Наклейка стекла',sku:'SERVICE-TEST',barcode:'SERVICE-001',kind:'service',buy:null,sell:500,posFavorite:true}});
 const receipt=run({action:'create',type:'receipt',shop:0});
 run({action:'line',id:receipt,product:phone,buy:12000});
 run({action:'scan',id:receipt,line:state.documents.at(-1).lines[0].id,serial:'PLATFORM-SERIAL-001'});

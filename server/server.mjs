@@ -22,6 +22,7 @@ import { recoverAdmin, recoveryStatus } from "./recovery.mjs";
 import { previewCatalogCSV, importCatalogCSV } from "../lib/catalog-csv.mjs";
 import { salesAnalytics } from "../lib/sales-analytics.mjs";
 import { repairAction, repairView } from "../lib/repairs.mjs";
+import { transferNotifications } from "../lib/transfer-notifications.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -460,6 +461,11 @@ export async function createApp(options = {}) {
             return response.end(bytes);
           } finally {pendingDownloads--;if(directory)await rm(directory,{recursive:true,force:true});}
         }
+        if(path === '/api/transfers/incoming') {
+          const params=new URL(request.url,origin).searchParams;
+          for(const key of params.keys())if(key!=='shop'||params.getAll(key).length!==1)throw errorResponse(400,'Неизвестный или повторяющийся фильтр входящих');
+          return json(transferNotifications(state,user,Object.fromEntries(params)));
+        }
         if(path === '/api/repairs')return json(repairView(state,user,new URL(request.url,origin).searchParams.get('shop')));
         if (path === "/api/state") return json(view(state, user));
         if(path === '/api/history') {
@@ -503,6 +509,11 @@ export async function createApp(options = {}) {
         "/sales-analytics.js": ["sales-analytics.js", "text/javascript"],
         "/repair-ui.js": ["repair-ui.js", "text/javascript"],
         "/repairs.css": ["repairs.css", "text/css"],
+        "/services-ui.js": ["services-ui.js", "text/javascript"],
+        "/pos-improvements.css": ["pos-improvements.css", "text/css"],
+        "/transfer-notifications.js": ["transfer-notifications.js", "text/javascript"],
+        "/workspace-readability.css": ["workspace-readability.css", "text/css"],
+        "/transfer-notifications.css": ["transfer-notifications.css", "text/css"],
         "/app.js": ["app.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"],
         "/favicon.svg": ["favicon.svg", "image/svg+xml"],
