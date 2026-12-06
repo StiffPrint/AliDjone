@@ -42,10 +42,45 @@ async function repairsMutate(body){
  }catch(error){if(session?.user.id===owner)toast(error.message);return null;}
  finally{if(mutation===repairsMutation){repairsSaving=false;document.querySelectorAll('[data-repairs-save]').forEach(button=>button.disabled=false);}}
 }
+function repairContactDigits(value){
+ const text=String(value||'').trim(),digits=text.replace(/\D/g,'');
+ return text.startsWith('+7')||((digits.length===11)&&/^[78]/.test(digits))?digits.slice(1):digits;
+}
+function repairContactFormat(digits){
+ if(!digits)return '+7 ';
+ return '+7 ('+digits.slice(0,3)+(digits.length>3?') '+digits.slice(3,6):'')+(digits.length>6?'-'+digits.slice(6,8):'')+(digits.length>8?'-'+digits.slice(8):'');
+}
+function repairContactValidate(input){
+ const digits=repairContactDigits(input.value);
+ input.setCustomValidity(digits.length===0||digits.length===10?'':'Введите номер полностью: +7 и ещё 10 цифр');
+ return input.validity.valid;
+}
+function repairContactBind(input){
+ if(!input)return;
+ const keepPrefix=()=>{if(input.selectionStart===input.selectionEnd&&input.selectionStart<3)input.setSelectionRange(3,3);};
+ input.onfocus=keepPrefix;input.onclick=keepPrefix;
+ input.onkeydown=event=>{
+  if(event.key==='End'&&!event.shiftKey){event.preventDefault();input.setSelectionRange(input.value.length,input.value.length);}
+  else if(event.key==='Home'&&!event.shiftKey){event.preventDefault();input.setSelectionRange(3,3);}
+  else if(['Backspace','ArrowLeft'].includes(event.key)&&input.selectionStart===input.selectionEnd&&input.selectionStart<=3)event.preventDefault();
+ };
+ input.oninput=()=>{
+  const original=input.value,caret=input.selectionStart??original.length,atEnd=caret===original.length;
+  const digits=repairContactDigits(original),prefix=original.trim().startsWith('+7')||(original.replace(/\D/g,'').length===11&&/^[78]/.test(original.replace(/\D/g,'')));
+  const before=Math.max(0,original.slice(0,caret).replace(/\D/g,'').length-(prefix?1:0));
+  input.value=repairContactFormat(digits);repairContactValidate(input);
+  let position=3;
+  if(atEnd)position=input.value.length;
+  else if(before){let seen=0;for(let index=3;index<input.value.length;index++)if(/\d/.test(input.value[index])&&++seen===before){position=index+1;break;}}
+  input.setSelectionRange(position,position);
+ };
+ repairContactValidate(input);
+}
 function repairIntakeDialog(){
  if(technician())return;
  const shops=data.shops.map((name,id)=>({name,id})).filter(shop=>priv()||shop.id===session.user.shop),shop=scopeShop()>=0?scopeShop():shops[0]?.id;
- show(`<div class="repairs-dialog-heading"><span class="eyebrow">ЗАЯВКА В ЦЕНТРАЛЬНУЮ МАСТЕРСКУЮ</span><h2>Принять телефон</h2><p>Точка принимает заявку. Ремонт, выдача и оплата выполняются в Центральном.</p></div><form class="repairs-form"><div class="grid2"><label>Клиент<input type="text" name="customerName" required maxlength="100" placeholder="Имя клиента" autocomplete="name"></label><label>Телефон для связи<input type="text" name="contact" maxlength="100" placeholder="Телефон или другой контакт" autocomplete="tel"></label></div><div class="grid2"><label>Телефон / модель<input type="text" name="device" required maxlength="150" placeholder="Например, iPhone 13"></label><label>Серийный номер / IMEI<input type="text" name="serial" maxlength="100" placeholder="Если известен"></label></div><label>Что нужно сделать<textarea name="issue" required maxlength="1000" rows="3" placeholder="Опишите неисправность"></textarea></label><label>Точка приёма заявки<select name="shop">${shops.map(s=>`<option value="${s.id}" ${s.id===shop?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label><p class="notice">Мастерская и касса ремонта: <b>Центральный</b>. На другой точке деньги за ремонт не принимаются.</p><p class="hint">Пароль телефона и код разблокировки здесь не сохраняются.</p><button type="submit" class="primary full" data-repairs-save data-repair-create-request>Создать заказ</button></form>`,async(values)=>{const response=await repairsMutate({action:'create_request',intakeShop:Number(values.get('shop')),customerName:values.get('customerName'),contact:values.get('contact'),device:values.get('device'),serial:values.get('serial'),issue:values.get('issue')});if(response){repairsSelected=response.result||response.repair?.id;repairsRender();}});
+ show(`<div class="repairs-dialog-heading"><span class="eyebrow">ЗАЯВКА В ЦЕНТРАЛЬНУЮ МАСТЕРСКУЮ</span><h2>Принять телефон</h2><p>Точка принимает заявку. Ремонт, выдача и оплата выполняются в Центральном.</p></div><form class="repairs-form"><div class="grid2"><label>Клиент<input type="text" name="customerName" required maxlength="100" placeholder="Имя клиента" autocomplete="name"></label><label>Телефон для связи<input type="tel" name="contact" inputmode="tel" maxlength="24" value="+7 " placeholder="+7 (900) 000-00-00" autocomplete="tel"></label></div><div class="grid2"><label>Телефон / модель<input type="text" name="device" required maxlength="150" placeholder="Например, iPhone 13"></label><label>Серийный номер / IMEI<input type="text" name="serial" maxlength="100" placeholder="Если известен"></label></div><label>Что нужно сделать<textarea name="issue" required maxlength="1000" rows="3" placeholder="Опишите неисправность"></textarea></label><label>Точка приёма заявки<select name="shop">${shops.map(s=>`<option value="${s.id}" ${s.id===shop?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label><p class="notice">Мастерская и касса ремонта: <b>Центральный</b>. На другой точке деньги за ремонт не принимаются.</p><p class="hint">Пароль телефона и код разблокировки здесь не сохраняются.</p><div class="repairs-intake-actions"><button type="button" class="secondary" data-repairs-save data-repair-cancel onclick="$('close-dialog').click()">Отмена</button><button type="submit" class="primary" data-repairs-save data-repair-create-request>Создать заказ</button></div></form>`,async(values,form)=>{if(!repairContactValidate(form.elements.contact)){form.elements.contact.reportValidity();return;}const contact=repairContactDigits(values.get('contact'));const response=await repairsMutate({action:'create_request',intakeShop:Number(values.get('shop')),customerName:values.get('customerName'),contact:contact?'+7'+contact:'',device:values.get('device'),serial:values.get('serial'),issue:values.get('issue')});if(response){repairsSelected=response.result||response.repair?.id;repairsRender();}});
+ repairContactBind($('form').querySelector('[name=contact]'));
 }
 function repairsAllowedStatuses(job){if(Array.isArray(job.allowedStatuses))return job.allowedStatuses;return [];}
 function repairsProgressHTML(job){

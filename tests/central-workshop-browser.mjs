@@ -36,12 +36,24 @@ try{
   const response=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':session.csrf,'Idempotency-Key':crypto.randomUUID()}:{},body:body?JSON.stringify(body):undefined});return response.status;
  },{path,body});
  const originPage=await login(intake.login);await openBoard(originPage);
+ let intakeRequests=0;originPage.on('request',request=>{if(new URL(request.url()).pathname==='/api/repairs'&&request.method()==='POST'&&['create','create_request'].includes(request.postDataJSON()?.action))intakeRequests++;});
+ const repairsBeforeIntake=app.store.read().repairs.length;
  assert.equal(await originPage.locator(`[data-repair-open="${legacyId}"]`).count(),1,'old point repair disappeared after enabling central routing');
  await originPage.locator('#content button[onclick="repairIntakeDialog()"] ').click();
- await originPage.locator('dialog [name=customerName]').fill('Клиент центральной мастерской');await originPage.locator('dialog [name=contact]').fill('79000000000');await originPage.locator('dialog [name=device]').fill('iPhone 13 · центральный маршрут');await originPage.locator('dialog [name=issue]').fill('Не работает основная камера');
+ const contact=originPage.locator('dialog [name=contact]');assert.match(await contact.inputValue(),/^\+7/,'new phone input lacks the country prefix');
+ const focusContactEnd=async()=>{const box=await contact.boundingBox();await contact.click({position:{x:box.width-10,y:box.height/2}});};
+ await contact.press('Home');await contact.pressSequentially('9');assert.equal(await contact.inputValue(),'+7 (9','Home allowed typing before the protected country prefix');await contact.pressSequentially('00');await originPage.locator('dialog').getByRole('button',{name:'Отмена',exact:true}).click();await originPage.locator('dialog[open]').waitFor({state:'hidden'});
+ assert.equal(intakeRequests,0,'cancelling intake sent a create request');assert.equal(app.store.read().repairs.length,repairsBeforeIntake,'cancelling intake created a repair');
+ await originPage.locator('#content button[onclick="repairIntakeDialog()"] ').click();assert.match(await contact.inputValue(),/^\+7/);assert.equal((await contact.inputValue()).replace(/\D/g,''),'7','reopening intake retained the cancelled phone');
+ await originPage.locator('dialog [name=customerName]').fill('Клиент центральной мастерской');await originPage.locator('dialog [name=device]').fill('iPhone 13 · центральный маршрут');await originPage.locator('dialog [name=issue]').fill('Не работает основная камера');
+ await focusContactEnd();await contact.pressSequentially('9000000000');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00','ten national digits lost or duplicated the country prefix');
+ await contact.evaluate((input,value)=>{input.value=value;input.setSelectionRange(value.length,value.length);input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste',data:value}));},'8 (900) 000-00-00');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00','a pasted national-format number did not keep +7');
+ await contact.fill('90012');await originPage.locator('dialog [data-repair-create-request]').click();await originPage.locator('dialog[open]').waitFor();assert.equal(intakeRequests,0,'an incomplete phone reached the create API');assert.equal(app.store.read().repairs.length,repairsBeforeIntake,'an incomplete phone created a repair');
+ await contact.fill('8 (900) 000-00-00');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00');
  assert.equal(await originPage.locator('dialog select[name=shop]').inputValue(),'0');
  await originPage.locator('dialog [data-repair-create-request]').click();await originPage.locator('.repairs-detail-layout').waitFor();
  const id=repair().id;assert.equal(repair().shop,1);assert.equal(repair().workshopShop,1);assert.equal(repair().intakeShop,0);assert.equal(repair().approved,false);
+ assert.equal(intakeRequests,1);assert.equal(app.store.read().repairs.length,repairsBeforeIntake+1);assert.equal(repair().contact,'+79000000000','the saved phone is not normalized');
  assert.equal(app.store.read().products.length,2,'customer phone became a catalog product');assert.equal(app.store.read().units.length,0,'customer phone became saleable stock');
  assert.equal(app.store.read().balances[camera][0],5);assert.equal(app.store.read().balances[camera][1],3);
  await originPage.locator('[data-repair-action=dispatch]').click();await originPage.waitForFunction(()=>repairsReport?.repairs.some(job=>job.custody==='in_transit'));
@@ -87,5 +99,5 @@ try{
  await openJob(originPage,id);await status(originPage,'delivered');assert.equal(await originPage.getByRole('button',{name:'Выдать и принять оплату',exact:true}).count(),0);assert.equal(await originPage.locator('.repairs-costs').count(),0);
  await openJob(techPage,id);await status(techPage,'delivered');assert.equal(await techPage.getByRole('button',{name:'Открыть продажу при выдаче →',exact:true}).count(),0,'technician can open the financial sale');
  assert.deepEqual(errors,[]);
- console.log('Central workshop browser passed: preserved legacy scope, origin request and dispatch, technician custody/estimate with restricted permissions, privileged approval, central stock/cost/cash delivery exactly once, origin privacy and 390/768/1440 layouts.');
+ console.log('Central workshop browser passed: +7 phone typing/paste/validation and safe intake cancellation, preserved legacy scope, origin request and dispatch, technician custody/estimate with restricted permissions, privileged approval, central stock/cost/cash delivery exactly once, origin privacy and 390/768/1440 layouts.');
 }finally{await browser.close();await new Promise(resolve=>app.server.close(resolve));app.store.close();}

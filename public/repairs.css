@@ -10,3 +10,7 @@
 @media(max-width:900px){.repairs-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.repairs-steps li{padding:12px}.repairs-steps b{font-size:12px}}
 @media(max-width:420px){.repairs-steps{gap:7px}.repairs-steps li{gap:7px;padding:10px}.repairs-steps li>span{width:24px;height:24px;font-size:12px}.repairs-steps b{font-size:11px}.repairs-steps small{font-size:10px}.repairs-part-input{grid-template-columns:minmax(0,1fr) 64px 28px}.repair-part-option{padding:10px}}
 .repairs-work-line>div{min-width:0;flex:1}.repairs-work-line strong{white-space:nowrap;flex-shrink:0}
+
+.repairs-intake-actions{display:flex;align-items:center;gap:12px;padding-top:8px}
+.repairs-intake-actions button{min-height:48px;padding:12px 18px;font-size:16px}
+.repairs-intake-actions .primary{flex:1}
