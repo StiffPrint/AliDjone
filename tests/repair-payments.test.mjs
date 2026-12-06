@@ -23,7 +23,8 @@ function fixture(payment='cash',deliver=true) {
  const service=action({action:'product',product:{name:'Ремонт',barcode:'SERVICE',kind:'service',sell:10000,buy:null}});
  const part=action({action:'product',product:{name:'Запчасть',barcode:'PART',kind:'other',sell:5000,buy:90000}});
  const receipt=action({action:'create',type:'receipt',shop:0});action({action:'line',id:receipt,product:part,quantity:3,buy:2000});action({action:'post',id:receipt});
- const repair=repairAction(state,{action:'create',shop:0,customerName:'Synthetic customer',device:'Synthetic phone',issue:'Synthetic issue'},cashier);
+ // Keep this historical repair fixture on its original point; new intake routing is covered separately.
+ const repair=repairAction(state,{action:'create',shop:0,customerName:'Synthetic customer',device:'Synthetic phone',issue:'Synthetic issue'},owner);
  repairAction(state,{action:'update',id:repair,quote:10000,serviceProduct:service,parts:[{product:part,quantity:1}],externalCost:500,laborCost:1000,approved:true},owner);
  for(const status of ['diagnosing','in_progress','ready'])repairAction(state,{action:'status',id:repair,status},owner);
  if(deliver)repairAction(state,{action:'deliver',id:repair,payment},cashier);

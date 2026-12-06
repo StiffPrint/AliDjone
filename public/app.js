@@ -25,7 +25,8 @@ let session = null,
   scanPending = 0;
 let selectedShop = -1;
 let selectedFrom = "", selectedTo = "";
-const cashier = () => session?.user.role === "cashier";
+const cashier = () => session?.user?.role === "cashier";
+const technician = () => session?.user?.role === "technician";
 let selectedDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Moscow",
 }).format(new Date());
@@ -94,8 +95,9 @@ const roles = {
   leader: "Руководитель",
   manager: "Менеджер",
   cashier: "Кассир точки",
+  technician: "Мастер ремонта",
 };
-const priv = () => ["admin", "leader"].includes(session?.user.role);
+const priv = () => ["admin", "leader"].includes(session?.user?.role);
 const canStore = (s) => priv() || session.user.shop === s;
 const prod = (id) => data.products.find((p) => p.id === id);
 const stockProducts = () => data.products.filter((p) => p.kind !== "service");
@@ -317,6 +319,7 @@ function go(value) {
   render();
 }
 function workspaceNav() {
+ if(technician())return [['repairs','⌁','Мастерская','Рабочая зона']];
  const nav = cashier() ? [
   ['home','▧','Касса точки','Рабочая зона'],['repairs','⌁','Ремонты','Рабочая зона'],
   ['products','▣','Мой склад','Товар и движение'],['availability','⌕','Другие точки','Товар и движение'],['transfer','⇄','Перемещения','Товар и движение'],['sale','↗','Продажи','Товар и движение']
@@ -333,6 +336,7 @@ function workspaceNav() {
 function render() {
  if(!data)return;
  session.user=data.user;
+ if(technician())return typeof workshopShell==='function'?workshopShell():$('app').innerHTML='<div class="empty">Загружаем мастерскую…</div>';
  if(tab==='pos' && scopeShop()<0){selectedShop=0;filter=0;}
  const nav=workspaceNav(),active=['returns','writeoff','audit'].includes(tab)?'operations':tab;
  let lastGroup='';
@@ -372,7 +376,7 @@ function workspaceLaunch(tabName) {$('dialog').close();go(tabName);}
 function workspaceLauncherResults(query) {
  const q=String(query||'').trim().toLowerCase();
  const nav=workspaceNav().filter(item=>!q||item[2].toLowerCase().includes(q));
- const products=q?catalogMatches(data.products,q).slice(0,6):[];
+ const products=!technician()&&q?catalogMatches(data.products,q).slice(0,6):[];
  $('workspace-results').innerHTML=`${nav.length?'<div class="launcher-category">Разделы и действия</div>':''}${nav.map(([value,icon,label])=>`<button class="launcher-row" onclick="workspaceLaunch('${value}')"><span>${icon}</span><b>${label}</b><small>Открыть →</small></button>`).join('')}${products.length?'<div class="launcher-category">Товары и услуги</div>':''}${products.map(p=>`<button class="launcher-row" onclick="$('dialog').close();go('${p.kind==='service'?'services':'products'}');productDetails('${p.id}')"><span>${p.kind==='service'?'⌁':'▣'}</span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></button>`).join('')}${!nav.length&&!products.length?'<div class="quiet-empty"><b>Не нашли совпадений</b><p>Попробуйте название раздела, товара или штрихкод.</p></div>':''}`;
 }
 document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&session?.user){event.preventDefault();workspaceLauncher();}});
@@ -1057,7 +1061,7 @@ function editUser(id) {
     active: 1,
   };
   show(
-    `<h2>${id ? "Доступ сотрудника" : "Новый сотрудник"}</h2><form><label>Имя<input name="name" required maxlength="100" value="${esc(u.name)}"></label><label>Логин<input placeholder="Например, продавец1" name="login" type="text" required maxlength="200" value="${esc(u.login)}" autocomplete="off"></label><label>Пароль${id ? " (оставьте пустым, чтобы сохранить)" : ""}<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="200" ${id ? "" : "required"}></label><label>Роль<select name="role">${Object.entries(
+    `<h2>${id ? "Доступ сотрудника" : "Новый сотрудник"}</h2><form><label>Имя<input name="name" required maxlength="100" value="${esc(u.name)}"></label><label>Логин<input placeholder="Например, продавец1" name="login" type="text" required maxlength="200" value="${esc(u.login)}" autocomplete="off"></label><label>Пароль${id ? " (оставьте пустым, чтобы сохранить)" : ""}<input name="password" type="password" autocomplete="new-password" minlength="6" maxlength="200" ${id ? "" : "required"}></label><label>Роль<select name="role" onchange="if(this.value==='technician')this.form.elements.shop.value='1'">${Object.entries(
       roles,
     )
       .map(
@@ -1066,7 +1070,7 @@ function editUser(id) {
       )
       .join(
         "",
-      )}</select></label><label>Магазин сотрудника<select name="shop">${storeOptions(u.shop ?? 0, false)}</select></label><label class="check"><input name="active" type="checkbox" ${u.active ? "checked" : ""}>Доступ активен</label><p>Придумайте логин для входа. Пароль — от 6 символов. Менеджер работает со складом и кассой своей точки. Кассир видит простую кассу, продажи и остатки; закупка и прибыль скрыты. Возвраты и изъятия выполняет руководитель.</p><button class="primary full" data-submit type="submit">Сохранить доступ</button></form>`,
+      )}</select></label><label>Магазин сотрудника<select name="shop" onchange="if(this.form.elements.role.value==='technician')this.value='1'">${storeOptions(u.shop ?? 0, false)}</select></label><label class="check"><input name="active" type="checkbox" ${u.active ? "checked" : ""}>Доступ активен</label><p>Придумайте логин для входа. Пароль — от 6 символов. Менеджер работает со складом и кассой своей точки. Кассир видит простую кассу, продажи и остатки; закупка и прибыль скрыты. Возвраты и изъятия выполняет руководитель. Мастер ремонта работает только в Центральном: готовит смету и выполняет заказы; цены утверждает администратор.</p><button class="primary full" data-submit type="submit">Сохранить доступ</button></form>`,
     async (f) => {
       if (busy) return;
       busy = true;
@@ -1076,7 +1080,7 @@ function editUser(id) {
           login: f.get("login"),
           name: f.get("name"),
           role: f.get("role"),
-          shop: Number(f.get("shop")),
+          shop: f.get("role")==="technician"?1:Number(f.get("shop")),
           active: f.has("active"),
           password: f.get("password") || undefined,
         });
@@ -1199,6 +1203,35 @@ function docRow(d) {
   return `<button class="doc-link" onclick="openDoc('${d.id}')"><div class="doc-main"><span class="doc-kind-icon">${{ receipt: "↓", transfer: "⇄", sale: "↗", customer_return: "↩", supplier_return: "↩", writeoff: "−", inventory: "✓" }[d.type]}</span><div><b>${d.opening ? "Начальные остатки" : types[d.type]} №${d.number}</b><span>${esc(data.shops[d.shop])}${d.to !== null ? " → " + esc(data.shops[d.to]) : ""} · ${d.lines.reduce((s, l) => s + l.quantity, 0)} шт.</span>${d.type==='transfer'?transferDirection(d,true):''}</div></div><div class="doc-right"><span class="status ${d.status}">${statuses[d.status]}</span><small>${fmt(d.created)}</small></div></button>`;
 }
 let screenRequest = 0;
+function dashboardRange(shop=scopeShop()) {
+ const events=data.documents.filter(d=>d.status==='posted'&&['sale','customer_return'].includes(d.type)&&(shop<0||d.shop===shop)).map(d=>{try{return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date(d.posted||d.created));}catch{return '';}}).filter(Boolean).sort();
+ const today=analyticsToday(),from=selectedFrom||selectedDate||events[0]||today,to=selectedTo||selectedDate||[today,events.at(-1)||today].sort().at(-1);
+ return {from,to};
+}
+function dashboardOpen(metric,shop=scopeShop()) {
+ if(scanPending||busy)return toast('Дождитесь сохранения');
+ if(!Number.isInteger(shop)||shop< -1||shop>2||(!priv()&&shop!==session.user.shop))return;
+ selectedShop=shop;filter=shop;
+ if(metric==='stock')return go('products');
+ if(metric==='cash'||metric==='profit')return go('finance');
+ if(metric==='transfers'){tab='transfer';currentDoc=null;docFilter='pending';return render();}
+ if(metric==='home')return go('home');
+ const range=dashboardRange(shop),days=(Date.parse(range.to)-Date.parse(range.from))/86400000+1;
+ if(days>366){go('finance');return toast('Полный период открыт в финансах. Подробная аналитика доступна за период до 366 дней.');}
+ analyticsRequest++;analyticsOwner=[session.user.id,session.user.role,session.user.shop].join(':');analyticsReport=null;analyticsPreset='custom';
+ analyticsFilters={...range,brand:'',kind:metric==='services'?'service':'',product:'',employee:'',payment:'',eventMode:'',q:''};
+ go('analytics');
+}
+function dashboardMetric(id,label,value,hint,theme='',shop=scopeShop(),compact=false) {
+ const action=`dashboardOpen('${id}',${shop})`;
+ return compact?`<button type="button" class="shop-stat" data-shop-metric="${id}" onclick="${action}"><span>${label}</span><strong data-shop-value>${value}</strong><small>${hint}</small></button>`:`<button type="button" class="dashboard-metric ${theme}" data-dashboard-metric="${id}" onclick="${action}"><span class="metric-label">${label}</span><strong data-dashboard-value>${value}</strong><small>${hint}</small><span class="metric-link" aria-hidden="true">Открыть →</span></button>`;
+}
+const dashboardMoney=value=>value===null||value===undefined?'Не определено':money(value);
+const dashboardPercent=value=>value===null||value===undefined?'—':Number(value).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
+function dashboardShop(item) {
+ const id=item.shop;
+ return `<article class="shop-card panel" data-dashboard-shop="${id}"><header class="shop-card-heading"><span class="store-number">0${id+1}</span><button type="button" class="shop-open" aria-label="Открыть магазин ${id+1}" onclick="dashboardOpen('home',${id})">${esc(item.name)} <span aria-hidden="true">↗</span></button></header><div class="dashboard-shop-metrics">${dashboardMetric('stock','Товаров на складе',item.inventoryUnits+' шт.','Остатки сейчас','',id,true)}${dashboardMetric('cash','Наличные в кассе',money(item.cash),'Доступно сейчас','',id,true)}${dashboardMetric('sales','Чеков продажи',item.salesCount,'Сумма продаж: '+money(item.revenue),'',id,true)}${dashboardMetric('revenue','Выручка',money(item.netRevenue),'После возвратов','',id,true)}${dashboardMetric('services','Оказано услуг',item.serviceSoldUnits??'—','Возвращено: '+(item.serviceReturnedUnits??'—'),' ',id,true)}${priv()?dashboardMetric('gross-profit','Валовая прибыль',dashboardMoney(item.grossProfit),'До расходов магазина','',id,true)+dashboardMetric('margin','Валовая маржа',dashboardPercent(item.grossMarginPercent),'Прибыль / выручка','',id,true)+dashboardMetric('profit','После расходов',dashboardMoney(item.profit),'Учтены расходы и списания','',id,true):''}</div><div class="dashboard-shop-footer"><button type="button" data-shop-metric="transfers" onclick="dashboardOpen('transfers',${id})">Входящие перемещения: <strong data-shop-value>${data.documents.filter(d=>d.type==='transfer'&&d.to===id&&['in_transit','partial'].includes(d.status)).length}</strong> →</button><button type="button" onclick="dashboardOpen('home',${id})">Рабочий стол магазина <span aria-hidden="true">→</span></button></div></article>`;
+}
 async function home() {
  const root=$('content'),request=++screenRequest;
  root.innerHTML='<div class="small-empty">Собираем рабочий стол…</div>';
@@ -1207,11 +1240,12 @@ async function home() {
   if(tab!=='home'||root!==$('content')||request!==screenRequest)return;
   const shop=scopeShop(),pending=incoming(),scopedDocs=data.documents.filter(inShop);
   const title=shop<0?'Рабочий стол':`Магазин ${shop+1} · ${data.shops[shop]}`;
-  const totals=report.shops.reduce((a,item)=>({revenue:a.revenue+item.netRevenue,cash:a.cash+item.cash,stock:a.stock+item.inventoryUnits,sales:a.sales+item.salesCount}),{revenue:0,cash:0,stock:0,sales:0});
-  const allDrafts=scopedDocs.filter(d=>d.status==='draft'&&canStore(d.shop)),drafts=allDrafts.slice(-4).reverse();
-  const recent=scopedDocs.filter(d=>!['draft','cancelled'].includes(d.status)).slice(-6).reverse();
-  root.innerHTML=`<section class="work-hero"><div class="work-hero-main"><div class="eyebrow">В ПОТОКЕ. ПОД КОНТРОЛЕМ.</div><h1>${esc(title)}</h1><p>Видеть главное. Делать следующий шаг.<br>Товары, деньги и сервис — в одном рабочем ритме.</p><div class="hero-actions"><button class="primary hero-primary" onclick="go('pos')">Открыть кассу <span>↗</span></button><button class="hero-secondary" onclick="repairsStartIntake()">Принять в ремонт <span>⌁</span></button></div></div><div class="hero-status-card"><span class="hero-status-label">СЕЙЧАС В РАБОТЕ</span><div class="hero-work-count"><strong>${allDrafts.length}</strong><span>черновиков<br>можно продолжить</span></div><div class="hero-status-divider"></div><button onclick="go('transfer')"><span><i class="status-pulse"></i> Ожидают приёмки</span><b>${pending.length} →</b></button><button onclick="go('repairs')"><span>Ремонты на точках</span><b id="overview-repairs-count">Открыть →</b></button></div></section><div class="workspace-section-label"><span>ПУЛЬС БИЗНЕСА</span><button class="export" onclick="go('analytics')">Открыть аналитику ↗</button></div><div class="overview-metrics"><div class="overview-metric metric-blue"><span>После возвратов</span><strong>${money(totals.revenue)}</strong><small>${totals.sales} ${totals.sales===1?'продажа':'продаж'} за период</small></div><div class="overview-metric"><span>На складе сейчас</span><strong>${totals.stock}<em>шт.</em></strong><small>Доступный товар на выбранных точках</small></div><div class="overview-metric"><span>Наличные в кассах</span><strong>${money(totals.cash)}</strong><small>Текущий остаток, не выручка</small></div><div class="overview-metric metric-amber"><span>Входящие перемещения</span><strong>${pending.length}<em>док.</em></strong><small>Проверить и подтвердить получение</small></div></div><details class="overview-period"><summary>Период показателей: ${esc(reportPeriodLabel())}</summary>${periodPicker()}</details><section class="workflow-actions"><button onclick="newDocument('receipt')"><span class="workflow-icon">↓</span><div><b>Принять товар</b><small>Позиции, номера, фактическая закупка</small></div><span class="workflow-arrow">↗</span></button><button onclick="newDocument('transfer')"><span class="workflow-icon">⇄</span><div><b>Переместить товар</b><small>Со склада — в путь — на другую точку</small></div><span class="workflow-arrow">↗</span></button><button onclick="go('repairs')"><span class="workflow-icon">⌁</span><div><b>Открыть сервис</b><small>Приём телефона и этапы ремонта</small></div><span class="workflow-arrow">↗</span></button></section>${shop<0?`<div class="workspace-section-label"><span>МАГАЗИНЫ</span><small>Выберите точку, чтобы работать с её складом и кассой</small></div><div class="shop-grid">${report.shops.map(item=>`<button class="shop-card panel" aria-label="Открыть магазин ${item.shop+1}" onclick="selectShop(${item.shop},'home')"><div class="shop-card-top"><span class="store-number">0${item.shop+1}</span><span class="store-live"><i></i> Точка</span></div><h2>${esc(item.name)}</h2><dl><div><dt>Товар</dt><dd>${item.inventoryUnits} шт.</dd></div><div><dt>Выручка</dt><dd>${money(item.netRevenue)}</dd></div><div><dt>Наличные</dt><dd>${money(item.cash)}</dd></div><div><dt>Продажи</dt><dd>${item.salesCount}</dd></div></dl><b>Открыть склад и кассу <span>↗</span></b></button>`).join('')}</div>`:`<div class="quick-actions scope-quick-actions"><button onclick="go('products')"><span class="quick-icon">▣</span><b>Склад магазина</b><small>Товары и конкретные экземпляры</small></button><button onclick="go('finance')"><span class="quick-icon">₽</span><b>Касса магазина</b><small>Деньги и кассовые операции</small></button><button onclick="newDocument('transfer')"><span class="quick-icon">⇄</span><b>Переместить товар</b><small>Отправить на другую точку</small></button></div>`}<div class="work-queue-grid"><section class="panel work-queue"><div class="section-head"><div><span class="eyebrow">СЛЕДУЮЩИЙ ШАГ</span><h2>Продолжить работу</h2></div><span class="section-number">${allDrafts.length}</span></div>${drafts.map(docRow).join('')||'<div class="quiet-empty"><span class="empty-check">✓</span><b>Всё завершено</b><p>Новых незавершённых документов нет.</p></div>'}</section><section class="panel work-queue"><div class="section-head"><div><span class="eyebrow">ВХОДЯЩИЕ</span><h2>Нужно принять</h2></div><span class="section-number">${pending.length}</span></div>${pending.map(docRow).join('')||'<div class="quiet-empty"><span class="empty-check">✓</span><b>Все отправления приняты</b><p>Товар уже доступен на точках.</p></div>'}</section></div><div class="workspace-section-label"><span>ЛЕНТА ДВИЖЕНИЙ</span><button class="export" onclick="go('operations')">Другие операции ↗</button></div><section class="panel recent-movements">${recent.map(docRow).join('')||'<div class="quiet-empty"><b>Здесь появится движение</b><p>Создайте позицию и оформите первую приёмку.</p></div>'}</section>`;
-  // Repair summary is optional to the overview, never a fabricated counter.
+  const totals=report.shops.reduce((a,item)=>({revenue:a.revenue+item.netRevenue,grossSales:a.grossSales+item.revenue,cash:a.cash+item.cash,stock:a.stock+item.inventoryUnits,sales:a.sales+item.salesCount,services:a.services+(item.serviceSoldUnits||0),serviceReturns:a.serviceReturns+(item.serviceReturnedUnits||0),serviceNet:a.serviceNet+(item.netServiceUnits||0)}),{revenue:0,grossSales:0,cash:0,stock:0,sales:0,services:0,serviceReturns:0,serviceNet:0});
+  const sumKnown=key=>report.shops.some(item=>item[key]===null||item[key]===undefined)?null:report.shops.reduce((n,item)=>n+item[key],0);
+  const gross=sumKnown('grossProfit'),profit=sumKnown('profit'),margin=gross===null||totals.revenue<=0?null:gross/totals.revenue*100;
+  const allDrafts=scopedDocs.filter(d=>d.status==='draft'&&canStore(d.shop)),drafts=allDrafts.slice(-4).reverse(),recent=scopedDocs.filter(d=>!['draft','cancelled'].includes(d.status)).slice(-6).reverse();
+  const metrics=dashboardMetric('cash',shop<0?'Наличные в кассах':'Наличные в кассе',money(totals.cash),'Доступно сейчас','is-cash')+dashboardMetric('revenue','Выручка после возвратов',money(totals.revenue),'За выбранный период','is-revenue')+dashboardMetric('sales','Чеков продажи',totals.sales,'Сумма продаж: '+money(totals.grossSales))+dashboardMetric('services','Оказано услуг',totals.services,'Возвращено: '+totals.serviceReturns+' · после возвратов: '+totals.serviceNet)+dashboardMetric('stock','На складе сейчас',totals.stock+'<em>шт.</em>','Только товары · текущие остатки','is-stock')+(priv()?dashboardMetric('gross-profit','Валовая прибыль',dashboardMoney(gross),'После себестоимости · до расходов','is-profit')+dashboardMetric('margin','Валовая маржа',dashboardPercent(margin),'Доля валовой прибыли в выручке')+dashboardMetric('profit','Прибыль после расходов',dashboardMoney(profit),'Учтены расходы и списания','is-profit'):'');
+  root.innerHTML=`<div class="dashboard-home"><section class="work-hero"><div class="work-hero-main"><div class="eyebrow">ТОВАРЫ · ПРОДАЖИ · РЕЗУЛЬТАТ</div><h1>${esc(title)}</h1><p>Касса и остатки — на сейчас.<br>Продажи, услуги и заработок — за выбранный период.</p><div class="hero-actions"><button class="primary hero-primary" onclick="go('pos')">Открыть кассу <span>↗</span></button><button class="hero-secondary" onclick="repairsStartIntake()">Принять в ремонт <span>⌁</span></button></div></div><div class="hero-status-card"><span class="hero-status-label">СЕЙЧАС В РАБОТЕ</span><div class="hero-work-count"><strong>${allDrafts.length}</strong><span>черновиков<br>можно продолжить</span></div><div class="hero-status-divider"></div><button data-dashboard-metric="transfers" onclick="dashboardOpen('transfers')"><span><i class="status-pulse"></i> Ожидают приёмки</span><b>${pending.length} →</b></button><button onclick="go('repairs')"><span>Ремонты на точках</span><b id="overview-repairs-count">Открыть →</b></button></div></section><div class="workspace-section-label"><span>КАССА И РЕЗУЛЬТАТ</span><button class="export" onclick="dashboardOpen('revenue')">Открыть аналитику ↗</button></div><details class="overview-period"><summary>Период показателей: ${esc(reportPeriodLabel())}</summary>${periodPicker()}</details><div class="dashboard-metrics">${metrics}</div><section class="workflow-actions dashboard-actions"><button type="button" data-action="receipt" data-dashboard-action="receipt" onclick="newDocument('receipt')"><span class="workflow-icon">↓</span><div><b>Принять товар</b><small>Поступление и фактическая закупка</small></div><span class="workflow-arrow">↗</span></button><button type="button" data-action="transfer" data-dashboard-action="transfer" onclick="newDocument('transfer')"><span class="workflow-icon">⇄</span><div><b>Переместить товар</b><small>Отправка и приёмка на точке</small></div><span class="workflow-arrow">↗</span></button><button type="button" data-action="repairs" data-dashboard-action="repair" onclick="go('repairs')"><span class="workflow-icon">⌁</span><div><b>Открыть сервис</b><small>Заявки и работа мастерской</small></div><span class="workflow-arrow">↗</span></button></section>${shop<0?`<div class="workspace-section-label"><span>МАГАЗИНЫ</span><small>Каждый показатель открывает свой раздел</small></div><div class="dashboard-shop-grid">${report.shops.map(dashboardShop).join('')}</div>`:`<div class="quick-actions scope-quick-actions"><button onclick="dashboardOpen('stock')"><span class="quick-icon">▣</span><b>Склад магазина</b><small>Товары и конкретные экземпляры</small></button><button onclick="dashboardOpen('cash')"><span class="quick-icon">₽</span><b>Касса магазина</b><small>Деньги и кассовые операции</small></button><button onclick="newDocument('transfer')"><span class="quick-icon">⇄</span><b>Переместить товар</b><small>Отправить на другую точку</small></button></div>`}<div class="work-queue-grid"><section class="panel work-queue"><div class="section-head"><div><span class="eyebrow">СЛЕДУЮЩИЙ ШАГ</span><h2>Продолжить работу</h2></div><span class="section-number">${allDrafts.length}</span></div>${drafts.map(docRow).join('')||'<div class="quiet-empty"><span class="empty-check">✓</span><b>Всё завершено</b><p>Новых незавершённых документов нет.</p></div>'}</section><section class="panel work-queue"><div class="section-head"><div><span class="eyebrow">ВХОДЯЩИЕ</span><h2>Нужно принять</h2></div><span class="section-number">${pending.length}</span></div>${pending.map(docRow).join('')||'<div class="quiet-empty"><span class="empty-check">✓</span><b>Все отправления приняты</b><p>Товар уже доступен на точках.</p></div>'}</section></div><div class="workspace-section-label"><span>ЛЕНТА ДВИЖЕНИЙ</span><button class="export" onclick="go('operations')">Другие операции ↗</button></div><section class="panel recent-movements">${recent.map(docRow).join('')||'<div class="quiet-empty"><b>Здесь появится движение</b><p>Создайте позицию и оформите первую приёмку.</p></div>'}</section></div>`;
   api('/api/repairs'+(shop>=0?'?shop='+shop:'')).then(result=>{if(root!==$('content')||tab!=='home'||request!==screenRequest)return;const summary=result.summary;if(summary&&Number.isInteger(summary.active))$('overview-repairs-count').textContent=summary.active+' в работе →';}).catch(()=>{});
  }catch(error){if(root===$('content'))root.innerHTML='<div class="error">'+esc(error.message)+'</div>';}
 }

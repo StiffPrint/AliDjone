@@ -15,6 +15,7 @@ if(!existsSync(access)) {
  const credentials={admin:{login:'lab-admin',password:password()},employees:[
   {key:'cashier0',login:'lab-cash0',name:'Анна · касса Островок',role:'cashier',shop:0,password:password()},
   {key:'cashier1',login:'lab-cash1',name:'Михаил · касса Центральный',role:'cashier',shop:1,password:password()},
+  {key:'technician',login:'lab-technician',name:'Мастер · Центральный',role:'technician',shop:1,password:password()},
   {key:'manager',login:'lab-manager',name:'Ирина · менеджер',role:'manager',shop:0,password:password()},
  ]};try{writeFileSync(access,JSON.stringify(credentials),{mode:0o600,flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;}
 }

@@ -21,7 +21,7 @@ test('Repairs HTTP lifecycle persists costs, scopes jobs, charges once and survi
   for(const [name,shop] of [['cashier',0],['foreign',1]])await action(admin,'/api/users',{login:name,name,role:'cashier',shop,active:1,password:'Repair-Password-999!'});
   const cashier=await login('cashier'),foreign=await login('foreign');
   assert.equal((await call({},'/api/repairs')).status,401);
-  const id=await action(cashier,'/api/repairs',{action:'create',shop:0,customerName:'Клиент',device:'iPhone',contact:'Тестовый контакт',serial:'CLIENT-1',issue:'Камера'});
+  const id=await action(admin,'/api/repairs',{action:'create',shop:0,customerName:'Клиент',device:'iPhone',contact:'Тестовый контакт',serial:'CLIENT-1',issue:'Камера'});
   assert.equal((await call(foreign,'/api/repairs?shop=0')).status,403);assert.equal((await call(foreign,'/api/repairs')).data.repairs.length,0);
   assert.equal((await call(cashier,'/api/repairs',{action:'update',id,quote:1})).status,403);
   await action(admin,'/api/repairs',{action:'update',id,quote:9000,serviceProduct:service,externalCost:2000,laborCost:1000,approved:true});

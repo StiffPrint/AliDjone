@@ -42,7 +42,7 @@ jobs:
             repair-browser repair-usability-browser lab-browser \
             pos-improvements-browser pos-product-selection-browser \
             service-stock-separation-browser transfer-notifications-browser \
-            operations-readiness-browser
+            operations-readiness-browser dashboard-browser central-workshop-browser
           do
             node "tests/$scenario.mjs"
           done

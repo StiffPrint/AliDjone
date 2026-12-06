@@ -160,6 +160,38 @@ GET `/api/finance?from=YYYY-MM-DD&to=YYYY-MM-DD&shop=0` — период по М
 GET `/api/history?serial=...` — история экземпляра с ограничениями роли.
 Новые поля функций и актуальные примеры см. в коде и профильных тестах.
 
+## Рабочий стол и Центральная мастерская
+
+`lib/finance.mjs` возвращает в каждой `shops[]` точные количества/суммы услуг и
+привилегированные `grossProfit/grossMarginPercent`; расчёт использует все posted
+строки периода, без ограничения top20. Наличная касса/остатки — текущие.
+Формулы и `null` при неизвестной себестоимости описаны в [PROJECT.md](PROJECT.md).
+
+Новые POST `/api/repairs` действия: `create_request {intakeShop,...}`,
+`dispatch {id}`, `accept_workshop {id}`; предложение — обычный `update` полей сметы,
+утверждение — `update {id,approved:true}` только priv. Смена custody не создаёт
+складские документы. Поля jobs и role technician живут в существующих JSON payload;
+Store/SQLite-схема остаются прежними. Legacy create только priv сохраняет старую
+точку. Полный контракт — [PROJECT.md](PROJECT.md), рабочий порядок — [USER-GUIDE.md](USER-GUIDE.md).
+
+Для technician разрешены session/state/repairs, пароль и выход; общий state
+минимален. У роли фиксированный shop1; generic warehouse actions запрещены и в домене.
+Repair report имеет `canProposeEstimate/canApproveEstimate`; jobs —
+`canEditEstimate/canApproveEstimate/canDispatch/canAcceptWorkshop/canEditIntake/canDeliver`.
+Интерфейс использует эти флаги, сервер заново проверяет полномочия и этап.
+
+Проверки выполняются на отдельных временных базах:
+
+```bash
+node --test tests/dashboard-metrics.test.mjs tests/central-workshop.test.mjs
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tests/dashboard-browser.mjs
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tests/central-workshop-browser.mjs
+```
+
+Браузерные сценарии занимают соответственно 5185 и 5183. Проверяют период/суммы,
+мобильный экран, передачу в мастерскую, предложение/отзыв/утверждение сметы,
+разграничение ролей, выдачу и кассу только Центрального, сохранность старых заявок.
+
 ## Отдельная аналитика продаж
 
 GET `/api/sales-analytics` — отчёт только по проведённым продажам и связанным
@@ -263,5 +295,8 @@ POST /api/cash type=repair_payment, repair, shop, amount, reason — тольк�
 Проверки: backup-manager, backup-upload, storage-config, cash-refunds,
 repair-payments, operating-cycle и database-safety — Node/HTTP на временных файлах;
 operations-readiness-browser — формы копий/выплаты/потери ответов/restore/mobile.
-Полный CI запускает97 Node-тестов,13 Python-тестов и12 браузерных сценариев.
+Полный CI запускает Node/Python-проверки и 14 браузерных сценариев. Финальная
+локальная регрессия 6 декабря: 110/110 Node, 13/13 Python, все 14 браузерных
+сценариев, lint и build прошли. Входы администратора/мастера дополнительно
+проверены на запущенной лаборатории без тестовых продаж и складских документов.
 Перед выпуском детали и ограничения см. docs/PLATFORM-PROGRESS.md и deploy/CI-CD.md.

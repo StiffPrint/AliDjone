@@ -22,7 +22,7 @@ test('Repair delivery posts exactly one sale, consumes real FIFO parts and actua
  const sale=x.s.documents.find(d=>d.id===job.saleId),serviceLine=sale.lines.find(l=>l.product===x.service);const ret=x.run({action:'create',type:'customer_return',shop:0,sale:sale.id});x.run({action:'line',id:ret,product:x.service,quantity:1,sale_line:serviceLine.id});x.run({action:'post',id:ret});assert.equal(finance(x.s,owner).shops[0].profit,-3500);assert.equal(repairView(x.s,owner).repairs[0].grossProfit,-3500);assert.equal(x.s.balances[x.part][0],2);assert.deepEqual(validateImport(x.s),x.s);
 });
 test('Repair roles hide cost everywhere, transitions are explicit, stock failure is atomic and unknown costs stay unknown',()=>{
- const x=fixture(),cashier={id:'seller',name:'Seller',role:'cashier',shop:0};x.s.staff.push({...cashier,login:'seller',active:1});const id=x.repair({action:'create',shop:0,customerName:'Клиент',device:'Samsung',issue:'Стекло'},cashier);
+ const x=fixture(),cashier={id:'seller',name:'Seller',role:'cashier',shop:0};x.s.staff.push({...cashier,login:'seller',active:1});const id=x.repair({action:'create',shop:0,customerName:'Клиент',device:'Samsung',issue:'Стекло'});
  assert.throws(()=>x.repair({action:'status',id,status:'ready'},cashier),/Статус/);assert.throws(()=>x.repair({action:'update',id,quote:1},cashier),/Кассир/);assert.throws(()=>x.repair({action:'deliver',id,payment:'cash'},cashier),/готовый/);
  ready(x,id,{parts:[{product:x.part,quantity:4}]});const before=structuredClone(x.s);assert.throws(()=>x.repair({action:'deliver',id,payment:'cash'},cashier),/Недостаточ/);assert.deepEqual(x.s,before);
  x.repair({action:'update',id,parts:[],approved:true});x.repair({action:'deliver',id,payment:'card'},cashier);assert.equal(cashBalance(x.s,0),0);

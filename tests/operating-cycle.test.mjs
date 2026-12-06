@@ -79,7 +79,7 @@ test('Operating cycle keeps FIFO, partial receipts, sales/returns, repair settle
   await action(manager,{action:'post',id:returnId});assert.equal(app.store.read().balances[part][1],2);
   await expectRejected(recipient,'/api/action',{action:'create',type:'customer_return',shop:1,sale},403);
   const unavailable=await action(recipient,{action:'create',type:'sale',shop:1,payment:'card'});await expectRejected(recipient,'/api/action',{action:'serial_add',id:unavailable,serial:'OPERATING-2'},400);await action(recipient,{action:'cancel',id:unavailable});
-  const repair=await repairAction(recipient,{action:'create',shop:1,customerName:'Synthetic customer',device:'Synthetic phone',issue:'Synthetic camera repair'});
+  const repair=await repairAction(recipient,{action:'create_request',intakeShop:1,customerName:'Synthetic customer',device:'Synthetic phone',issue:'Synthetic camera repair'});
   await expectRejected(recipient,'/api/repairs',{action:'update',id:repair,quote:1},403);
   await expectRejected(foreign,'/api/repairs',{action:'status',id:repair,status:'diagnosing'},403);
   await repairAction(admin,{action:'update',id:repair,serviceProduct:service,quote:20000,parts:[{product:part,quantity:1}],externalCost:500,laborCost:1000,approved:true});

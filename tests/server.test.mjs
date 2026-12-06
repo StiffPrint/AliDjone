@@ -299,7 +299,8 @@ test("mixed known and unknown costs are reversed exactly by separate serial retu
   report = finance(x.state, admin).shops[0];
   assert.equal(report.knownCost, 0);
   assert.equal(report.unknownCostUnits, 0);
-  assert.equal(report.profit, 0);
+  // Net zero unknown units do not establish missing costs for this period.
+  assert.equal(report.profit, null);
   assert.equal(report.cash, 0);
 });
 

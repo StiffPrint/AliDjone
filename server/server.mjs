@@ -290,6 +290,7 @@ export async function createApp(options = {}) {
           return json({ user: publicUser(user), csrf });
         }
         const auth = authenticated(request);
+        if(auth.user.role==='technician'&&!['/api/repairs','/api/logout','/api/password'].includes(path))throw new AccessError('Мастеру доступны только заказы мастерской');
         if (request.headers["x-csrf-token"] !== auth.session.csrf)
           throw errorResponse(403, "Обновите страницу и повторите действие");
         if(path==='/api/backups/run') {
@@ -483,6 +484,7 @@ export async function createApp(options = {}) {
       }
       if (request.method === "GET" && path.startsWith("/api/")) {
         const { user } = authenticated(request);
+        if(user.role==='technician'&&!['/api/state','/api/repairs'].includes(path))throw new AccessError('Мастеру доступны только заказы мастерской');
         if(path==='/api/backups/status') {
           if(user.role!=='admin')throw new AccessError('Сведения о копиях доступны администратору');
           return json(backups.status());
@@ -558,6 +560,8 @@ export async function createApp(options = {}) {
         "/transfer-notifications.css": ["transfer-notifications.css", "text/css"],
         "/data-safety.js": ["data-safety.js", "text/javascript"],
         "/data-safety.css": ["data-safety.css", "text/css"],
+        "/dashboard.css": ["dashboard.css", "text/css"],
+        "/workshop.css": ["workshop.css", "text/css"],
         "/app.js": ["app.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"],
         "/favicon.svg": ["favicon.svg", "image/svg+xml"],

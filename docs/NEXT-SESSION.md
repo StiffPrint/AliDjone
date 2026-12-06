@@ -16,7 +16,8 @@
 локальные доступы, manifest+хеши) лежит в ../_backups/platform-2026-12-06T14-21-21-720Z.
 Ссылка на неё также ../.last-platform-backup. Ничего из этой папки не публиковать.
 Gitremote лаборатории указывает на локальную исходную папку, не GitHub: это
-преднамеренная изоляция. Публикация не разрешалась.
+преднамеренная изоляция. Публикация текущей лабораторной версии отложена
+до совместной проверки.
 
 ## Сделано
 
@@ -28,6 +29,25 @@ Gitremote лаборатории указывает на локальную ис
 Одна выдача — одна продажа и одно списание запчастей. Учитываются последующие
 возвраты без отмены понесённых трудовых/внешних затрат. Стоимость скрыта от кассира.
 Полные копии включают ремонты; схема2, миграция1→2 и восстановление старых копий.
+
+Актуальные новые ремонты идут через Центральный: `create_request {intakeShop}` →
+`dispatch` → `accept_workshop`; `shop=workshopShop=1`, custody
+`intake/in_transit/workshop/customer`. Приём в точке1 сразу `workshop`.
+Роль `technician`, строго shop1, предлагает смету; только admin/leader утверждает
+`update {approved:true}`. Каждая отправка полей сметы снимает approved и возвращает
+полную смету в awaiting_approval; in_progress/ready требуют нового утверждения.
+Выдача и выплаты новых ремонтов относятся к Центральному. Origin видит заявку
+и отправляет; мастер не видит финансы/FIFO-прибыль, не выдаёт, не платит и не отменяет.
+Старые jobs без routing-полей сохраняют shop/history; legacy create только priv.
+Не добавлять эти поля старым демо-заказам и не перепроводить их документы.
+
+Dashboard: cash/inventory сейчас, sales/services/gross/profit за выбранный период.
+В shops[] добавлены serviceSoldUnits/serviceReturnedUnits/netServiceUnits и суммы
+serviceRevenue/serviceRefunds/netServiceRevenue; учёт не зависит от top20.
+Gross=netRevenue-knownCost; общая маржа=общий gross/общая положительная netRevenue,
+не average. Profit дополнительно вычитает expense/writeoff. Любая unknown cost
+продажи/возврата даёт gross/profit null даже при signed unknownCostUnits=0.
+Менеджеру/кассиру gross/margin/profit/knownCost не возвращаются.
 
 Демонстрационные операции выполнены через реальный HTTP API только в новой базе:
 11карточек товаров/услуг,3точки,4продажи (включая ремонт),1возврат,2перемещения
@@ -51,10 +71,18 @@ productDetails(service) направляет на serviceDetails(), без ос�
 исключение номеров корзины и прямое сканирование полного номера. Размеры кассы
 и окна выбора увеличены; регрессия tests/pos-product-selection-browser.mjs.
 
-Проверки:97 Node-тестов,13 Python-тестов, синтаксисJS и сборка;
+Проверки: Node/Python, синтаксисJS и сборка;
 браузеры platform,analytics,lab,repair,repair-usability,pos-improvements,
 transfer-notifications,service-stock-separation на временных базах. Ранее также baseline и backup.
 Скриншоты outputs/browser/pos-search-dropdown-*, repair-usability-*.
+Новые целевые проверки: dashboard-metrics, central-workshop; браузеры
+dashboard-browser (5185) и central-workshop-browser (5183), включая роли,
+передачу, утверждение, центральные FIFO/кассу и сохранение старых ремонтов.
+Финальная регрессия: 110/110 Node, 13/13 Python, все 14 браузерных сценариев,
+lint и build прошли. Лаборатория перезапущена; все бизнес-таблицы побайтово
+сверены по строкам с проверенной копией — без изменений. Создан локальный мастер
+`lab-technician`; пароль только в outputs/lab-access.txt/json.
+Итоговая контрольная точка: `../_backups/central-workshop-verified-2026-12-06T18-17-22.882Z/`.
 
 ## Ограничения и следующие решения
 
@@ -79,7 +107,8 @@ transfer-notifications,service-stock-separation на временных база
 Связанный repair_payment оплачивает уже учтённые прямые затраты без двойной прибыли;
 наличный customer_return больше не может увести cash в минус. Browser api сохраняет
 pending operation key в sessionStorage до успеха (без payload/паролей), retry after
-lost responses/reload безопасен. Полный HTTP operating-cycle тест и12browser прошли.
+lost responses/reload безопасен. HTTP operating-cycle и браузерные сценарии
+используют отдельные временные базы.
 
 Production прежний44253d238c0bbe06b296b2b9393b3946265e4be2, health/CIok. В текущей среде
 нетSSH/server2, фактическиеDATABASE_PATH/таймер/backupфайлы не проверены. Перед push
