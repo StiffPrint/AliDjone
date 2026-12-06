@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fresh } from '../lib/warehouse.mjs';
 import { validateImport } from '../lib/import-state.mjs';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const COLUMNS = {
   products: ['id','barcode','payload'], units: ['id','serial','payload'],
   documents: ['id','payload'], lines: ['id','document_id','payload'],
@@ -12,6 +12,7 @@ export const COLUMNS = {
   audit: ['id','payload'], lots: ['id','payload'], cash: ['id','payload'],
   sessions: ['token_hash','user_id','csrf','expires'],
   operations: ['user_id','key','request_hash','result','created'],
+  repairs: ['id','payload'],
 };
 export const TABLES = Object.keys(COLUMNS);
 const normalized = value => String(value).trim().toLowerCase();
@@ -22,19 +23,21 @@ export function inspectDatabase(path) {
   try {
     db.exec('PRAGMA trusted_schema=OFF');
     const version=db.prepare('PRAGMA user_version').get().user_version;
-    if(version!==SCHEMA_VERSION)throw Error('Несовместимая версия базы: '+version);
+    if(![1,SCHEMA_VERSION].includes(version))throw Error('Несовместимая версия базы: '+version);
     if(db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Повреждённая база');
     if(db.prepare('PRAGMA foreign_key_check').all().length)throw Error('Нарушены связи базы');
+    const sourceTables=TABLES.filter(table=>version>=2 || table!=='repairs');
     const names=db.prepare("SELECT name,type,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all();
-    if(names.some(row=>row.type==='trigger' || row.type==='view' || /\bVIRTUAL\s+TABLE\b/i.test(row.sql||'') || (row.type==='table' && !TABLES.includes(row.name))))throw Error('Копия содержит неизвестные объекты схемы');
+    if(names.some(row=>row.type==='trigger' || row.type==='view' || /\bVIRTUAL\s+TABLE\b/i.test(row.sql||'') || (row.type==='table' && !sourceTables.includes(row.name))))throw Error('Копия содержит неизвестные объекты схемы');
     const counts={},state=fresh();
-    for(const table of TABLES) {
+    for(const table of sourceTables) {
       const columns=db.prepare(`PRAGMA table_info(${table})`).all().map(row=>row.name);
       if(JSON.stringify(columns)!==JSON.stringify(COLUMNS[table]))throw Error('Несовместимая структура таблицы '+table);
       counts[table]=db.prepare(`SELECT count(*) n FROM ${table}`).get().n;
     }
     let activeAdministrator=false;
-    for(const table of ['products','units','documents','staff','audit','lots','cash']) {
+    counts.repairs??=0;
+    for(const table of ['products','units','documents','staff','audit','lots','cash',...(version>=2?['repairs']:[])]) {
       const rows=db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
       state[table]=rows.map(row=>{
         const item=JSON.parse(row.payload);
@@ -99,7 +102,7 @@ export async function makeBackup(db,path) {
 
 // The caller holds its maintenance gate for both the safety backup and this commit.
 export function restoreDatabase(db,path,{lockHeld=false}={}) {
-  inspectDatabase(path);
+  const sourceVersion=inspectDatabase(path).version;
   db.prepare('ATTACH DATABASE ? AS recovery_source').run(path);
   try {
     if(!lockHeld)db.exec('BEGIN IMMEDIATE');
@@ -108,7 +111,7 @@ export function restoreDatabase(db,path,{lockHeld=false}={}) {
       db.exec('PRAGMA defer_foreign_keys=ON');
       for(const table of [...TABLES].reverse())db.exec(`DELETE FROM main.${table}`);
       for(const table of TABLES) {
-        if(table==='sessions')continue;
+        if(table==='sessions' || (sourceVersion===1 && table==='repairs'))continue;
         const columns=COLUMNS[table].join(',');
         db.exec(`INSERT INTO main.${table} (${columns}) SELECT ${columns} FROM recovery_source.${table}`);
       }

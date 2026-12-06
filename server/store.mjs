@@ -22,6 +22,13 @@ export class Store {
         const existing=this.db.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all();
         if(existing.length)throw Error('База без версии содержит неизвестную схему');
       }
+      if(version>0) {
+        // Preflight old schema before any migration can change the file.
+        const sourceTables=TABLES.filter(t=>version>=2||t!=='repairs');
+        const objects=this.db.prepare("SELECT name,type,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").all();
+        if(objects.some(o=>o.type==='trigger'||o.type==='view'||/\bVIRTUAL\s+TABLE\b/i.test(o.sql||'')||(o.type==='table'&&!sourceTables.includes(o.name))))throw Error('Неизвестные объекты схемы');
+        for(const table of sourceTables)if(JSON.stringify(this.db.prepare('PRAGMA table_info('+table+')').all().map(row=>row.name))!==JSON.stringify(COLUMNS[table]))throw Error('Несовместимая структура таблицы '+table);
+      }
       this.db.exec('PRAGMA journal_mode=WAL;');
       for(let next=version+1;next<=SCHEMA_VERSION;next++) {
         this.db.exec('BEGIN IMMEDIATE');
@@ -40,6 +47,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES staff(id), csrf TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS operations(user_id TEXT NOT NULL, key TEXT NOT NULL, request_hash TEXT NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(user_id,key));
           `);
+          else if(next===2)this.db.exec('CREATE TABLE repairs(id TEXT PRIMARY KEY, payload TEXT NOT NULL)');
           else throw Error('Отсутствует миграция схемы: '+next);
           this.db.exec('PRAGMA user_version='+next);
           this.db.exec('COMMIT');
@@ -64,6 +72,7 @@ export class Store {
       "audit",
       "cash",
       "lots",
+      "repairs",
     ]) {
       state[table] = this.db
         .prepare(`SELECT payload FROM ${table} ORDER BY rowid`)
@@ -93,6 +102,7 @@ export class Store {
       "audit",
       "cash",
       "lots",
+      "repairs",
     ]) {
       const previous = new Map(before[table].map((item) => [item.id, item]));
       for (const item of state[table]) {

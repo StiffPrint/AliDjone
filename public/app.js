@@ -187,10 +187,9 @@ function show(html, onSubmit) {
       }
     };
   $("dialog").showModal();
-  setTimeout(
-    () => $("form").querySelector("input:not([type=checkbox]),select")?.focus(),
-    30,
-  );
+  // The dialog is already mounted. A delayed focus can steal typing from another
+  // field or from the next dialog opened by a fast operation.
+  $("form").querySelector("input:not([type=checkbox]),select")?.focus({preventScroll:true});
 }
 $("close-dialog").onclick = () => {
   if (scanPending || busy) return toast("Дождитесь сохранения");
@@ -222,7 +221,10 @@ function storeOptions(selected, restrict = true) {
     .join("");
 }
 function loginScreen() {
+  if ($("dialog")?.open) $("dialog").close();
+  if ($("form")) $("form").innerHTML = "";
   if (typeof clearSalesAnalytics === "function") clearSalesAnalytics();
+  if (typeof clearRepairsWorkspace === "function") clearRepairsWorkspace();
   $("app").innerHTML =
     `<div class="login-wrap"><div class="login-card"><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>STORE / СКЛАД</span></div></div><h1>Вход в склад</h1><p>Продажи, остатки и касса трёх магазинов.</p><form id="login-form"><label>Логин<input placeholder="Например, продавец1" name="login" type="text" autocomplete="username" required maxlength="200"></label><label>Пароль<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><p id="login-error" role="alert" class="error" hidden></p><button class="primary full" type="submit">Войти →</button></form><p class="hint">Доступ выдаёт администратор склада.</p></div></div>`;
   const recoveryLogin = new URLSearchParams(location.search).get('login');
@@ -298,43 +300,63 @@ function go(value) {
   docFilter = "all";
   render();
 }
-function render() {
-  if (!data) return;
-  session.user = data.user;
-  const nav = [
-    ["home", "⌂", cashier() ? "Касса точки" : "Главная"],
-    ["products", "▣", "Товары"],
-    ["availability", "⌕", "Наличие по точкам"],
-    ["receipt", "↓", "Приёмка"],
-    ["transfer", "⇄", "Перемещения"],
-    ["sale", "↗", "Продажи"],
-    ["operations", "⋯", "Другие операции"],
-  ];
-  if(cashier()) {
-    nav.splice(0,nav.length,["home","▧","Касса точки"],["products","▣","Мой склад"],["availability","⌕","Другие точки"],["transfer","⇄","Перемещения"],["sale","↗","Продажи"]);
-  } else if(priv()) nav.push(["inventory","✓","Инвентаризация"]);
-  nav.push(["analytics", "▤", "Аналитика продаж"]);
-  nav.push(["finance", "₽", priv() ? "Финансы и касса" : "Касса"]);
-  if (session.user.role === "admin")
-    nav.push(["users", "♙", "Сотрудники"], ["admin", "⚙", "Администрирование"]);
-  const active = ["returns", "writeoff", "audit"].includes(tab)
-    ? "operations"
-    : tab;
-  $("app").innerHTML =
-    `<div class="shell"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>STORE / СКЛАД</span></div></div><div class="navlabel">РАБОТА С ТОВАРОМ</div>${nav.map(([v, icon, n]) => `<button class="nav ${active === v ? "active" : ""}" onclick="go('${v}')"><span class="nav-icon">${icon}</span>${n}${v === "transfer" && incoming().length ? '<span class="nav-count">' + incoming().length + "</span>" : ""}</button>`).join("")}<div class="navlabel locations">МАГАЗИНЫ</div>${data.shops.map((n, i) => (canStore(i) ? `<button class="nav ${scopeShop() === i ? "active" : ""}" onclick="selectShop(${i},'home')">Магазин ${i + 1} · ${esc(n)}<span>${data.products.reduce((s, p) => s + p.quantities[i], 0)}</span></button>` : "")).join("")}<div class="aside-bottom"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}${session.user.shop !== null ? " · " + esc(data.shops[session.user.shop]) : ""}</small><button class="export" onclick="changePassword()">Изменить пароль</button><button class="export" onclick="logout()">Выйти из аккаунта</button></div></aside><main><header><span>АлиДжон Store <b>/ ${nav.find((x) => x[0] === active)?.[2] || "Склад"}</b></span><div class="header-actions"><button class="export" onclick="refresh()">↻ Обновить</button><span class="avatar">${esc(session.user.name[0])}</span></div></header><div class="mobile-nav">${nav.map(([v, _, n]) => button(n, `go('${v}')`, active === v ? "primary" : "secondary")).join("")}<button class="secondary" onclick="changePassword()">Пароль</button><button class="secondary" onclick="logout()">Выйти</button></div><div class="shop-scope"><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv() ? `<option value="-1" ${scopeShop() < 0 ? "selected" : ""}>Все магазины</option>` : ""}${data.shops.map((n, i) => (canStore(i) ? `<option value="${i}" ${scopeShop() === i ? "selected" : ""}>Магазин ${i + 1} · ${esc(n)}</option>` : "")).join("")}</select></label></div><section class="content" id="content"></section></main></div>`;
-  if (tab === "home") cashier() ? posScreen() : home();
-  else if (tab === "admin") adminHome();
-  else if (tab === "operations") operationsHome();
-  else if (tab === "analytics") salesAnalyticsScreen();
-  else if (tab === "finance") financeScreen();
-  else if (tab === "availability") availabilityScreen();
-  else if (tab === "products") products();
-  else if (tab === "inventory") inventoryScreen();
-  else if (tab === "users") userList();
-  else if (tab === "audit") auditScreen();
-  else if (currentDoc) documentScreen(currentDoc);
-  else documents();
+function workspaceNav() {
+ const nav = cashier() ? [
+  ['home','▧','Касса точки','Рабочая зона'],['repairs','⌁','Ремонты','Рабочая зона'],
+  ['products','▣','Мой склад','Товар и движение'],['availability','⌕','Другие точки','Товар и движение'],['transfer','⇄','Перемещения','Товар и движение'],['sale','↗','Продажи','Товар и движение']
+ ] : [
+  ['home','⌂','Главная','Рабочая зона'],['pos','▧','Продать','Рабочая зона'],['repairs','⌁','Ремонты','Рабочая зона'],
+  ['products','▣','Товары','Товар и движение'],['receipt','↓','Приёмка','Товар и движение'],['transfer','⇄','Перемещения','Товар и движение'],['availability','⌕','Наличие по точкам','Товар и движение'],
+  ...(priv()?[['inventory','✓','Инвентаризация','Товар и движение']]:[]),['sale','↗','Продажи','Товар и движение'],['operations','⋯','Другие операции','Товар и движение']
+ ];
+ nav.push(['analytics','▤','Аналитика продаж','Результат'],['finance','₽',priv()?'Финансы и касса':'Касса','Результат']);
+ if(session.user.role==='admin')nav.push(['users','♙','Сотрудники','Управление'],['admin','⚙','Администрирование','Управление']);
+ return nav;
 }
+function render() {
+ if(!data)return;
+ session.user=data.user;
+ if(tab==='pos' && scopeShop()<0){selectedShop=0;filter=0;}
+ const nav=workspaceNav(),active=['returns','writeoff','audit'].includes(tab)?'operations':tab;
+ let lastGroup='';
+ const navigation=nav.map(([value,icon,label,group])=>{
+  const heading=lastGroup===group?'':`<div class="navlabel">${group}</div>`;lastGroup=group;
+  return heading+`<button class="nav ${active===value?'active':''}" onclick="go('${value}')"><span class="nav-icon">${icon}</span><span class="nav-text">${label}</span>${value==='transfer'&&incoming().length?'<span class="nav-count">'+incoming().length+'</span>':''}</button>`;
+ }).join('');
+ const scopeLabel=scopeShop()<0?'Все магазины':data.shops[scopeShop()];
+ $('app').innerHTML=`<div class="shell lab-shell"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div><div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${data.products.reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header><div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div><div class="header-actions"><button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header><div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div><div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div><div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div><section class="content" id="content"></section></main></div>`;
+ if(tab==='home')cashier()?posScreen():home();
+ else if(tab==='pos')posScreen();
+ else if(tab==='repairs')typeof repairsScreen==='function'?repairsScreen():$('content').innerHTML='<div class="panel small-empty">Модуль ремонта подключается…</div>';
+ else if(tab==='admin')adminHome();
+ else if(tab==='operations')operationsHome();
+ else if(tab==='analytics')salesAnalyticsScreen();
+ else if(tab==='finance')financeScreen();
+ else if(tab==='availability')availabilityScreen();
+ else if(tab==='products')products();
+ else if(tab==='inventory')inventoryScreen();
+ else if(tab==='users')userList();
+ else if(tab==='audit')auditScreen();
+ else if(currentDoc)documentScreen(currentDoc);
+ else documents();
+}
+function accountMenu() {
+ show(`<h2>Ваше рабочее место</h2><p>${esc(session.user.name)} · ${roles[session.user.role]}</p><div class="account-actions"><button class="secondary" onclick="$('dialog').close();changePassword()">Изменить пароль</button><button class="primary" onclick="$('dialog').close();logout()">Выйти из аккаунта</button></div>`);
+}
+function workspaceLauncher() {
+ if(!session?.user)return;
+ show(`<div class="launcher-title"><span class="eyebrow">БЫСТРЫЙ ПЕРЕХОД</span><h2>Что нужно сделать?</h2></div><label class="launcher-search"><input id="workspace-search" type="search" placeholder="Продать, ремонт, приёмка или название товара" autocomplete="off" oninput="workspaceLauncherResults(this.value)"></label><div id="workspace-results"></div>`);
+ workspaceLauncherResults('');
+ $('workspace-search').focus();
+}
+function workspaceLaunch(tabName) {$('dialog').close();go(tabName);}
+function workspaceLauncherResults(query) {
+ const q=String(query||'').trim().toLowerCase();
+ const nav=workspaceNav().filter(item=>!q||item[2].toLowerCase().includes(q));
+ const products=q?catalogMatches(data.products,q).slice(0,6):[];
+ $('workspace-results').innerHTML=`${nav.length?'<div class="launcher-category">Разделы и действия</div>':''}${nav.map(([value,icon,label])=>`<button class="launcher-row" onclick="workspaceLaunch('${value}')"><span>${icon}</span><b>${label}</b><small>Открыть →</small></button>`).join('')}${products.length?'<div class="launcher-category">Товары и услуги</div>':''}${products.map(p=>`<button class="launcher-row" onclick="$('dialog').close();go('products');productDetails('${p.id}')"><span>${p.kind==='service'?'⌁':'▣'}</span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></button>`).join('')}${!nav.length&&!products.length?'<div class="quiet-empty"><b>Не нашли совпадений</b><p>Попробуйте название раздела, товара или штрихкод.</p></div>':''}`;
+}
+document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&session?.user){event.preventDefault();workspaceLauncher();}});
 
 async function refresh() {
   try {
@@ -1152,60 +1174,22 @@ function docRow(d) {
 }
 let screenRequest = 0;
 async function home() {
-  const root = $("content"),
-    request = ++screenRequest;
-  root.innerHTML = '<div class="small-empty">Загружаем магазины…</div>';
-  try {
-    const report = await api(reportURL());
-    if (tab !== "home" || root !== $("content") || request !== screenRequest)
-      return;
-    const shop = scopeShop(),
-      pending = incoming(),
-      scopedDocs = data.documents.filter(inShop);
-    const title =
-      shop < 0 ? "Рабочий стол" : `Магазин ${shop + 1} · ${data.shops[shop]}`;
-    const summary = report.shops.reduce(
-      (n, s) => ({
-        revenue: n.revenue + s.netRevenue,
-        cash: n.cash + s.cash,
-        stock: n.stock + s.inventoryUnits,
-        sales: n.sales + s.salesCount,
-      }),
-      { revenue: 0, cash: 0, stock: 0, sales: 0 },
-    );
-    root.innerHTML = `<div class="heading"><div><div class="eyebrow">${shop < 0 ? "ВСЕ МАГАЗИНЫ" : "СКЛАД И КАССА ТОЧКИ"}</div><h1>${esc(title)}</h1><p>Период: ${esc(reportPeriodLabel())}. Остатки товара и наличных — текущие.</p></div></div>${periodPicker()}<div class="summary-strip"><div><span>На складе</span><b>${summary.stock} <small>шт.</small></b></div><div><span>Выручка после возвратов</span><b>${money(summary.revenue)}</b></div><div><span>Продажи за период</span><b>${summary.sales} <small>документов</small></b></div><div><span>Наличные сейчас</span><b>${money(summary.cash)}</b></div></div>${shop < 0 ? `<div class="shop-grid">${report.shops.map((s) => `<button class="shop-card panel" aria-label="Открыть магазин ${s.shop + 1}" onclick="selectShop(${s.shop},'home')"><span class="eyebrow">МАГАЗИН ${s.shop + 1}</span><h2>${esc(s.name)}</h2><dl><div><dt>На складе</dt><dd>${s.inventoryUnits} шт.</dd></div><div><dt>Выручка</dt><dd>${money(s.netRevenue)}</dd></div><div><dt>Наличные сейчас</dt><dd>${money(s.cash)}</dd></div><div><dt>Продажи</dt><dd>${s.salesCount}</dd></div></dl><b>Открыть склад и кассу →</b></button>`).join("")}</div>` : `<div class="quick-actions"><button onclick="go('products')"><span class="quick-icon">▣</span><b>Склад магазина</b><small>Остатки и серийные номера</small></button><button onclick="go('finance')"><span class="quick-icon">₽</span><b>Касса магазина</b><small>Деньги и кассовые операции</small></button><button onclick="newDocument('transfer')"><span class="quick-icon">⇄</span><b>Переместить товар</b><small>Отправить в другой магазин</small></button></div>`}<div class="quick-actions">${[
-      ["receipt", "↓", "Принять товар", "Добавить поступление в магазин"],
-      ["transfer", "⇄", "Переместить", "Отправить товар в другой магазин"],
-      ["sale", "↗", "Продать", "Выбрать товары и оформить продажу"],
-    ]
-      .map(
-        ([type, icon, title, text]) =>
-          `<button onclick="newDocument('${type}')"><span class="quick-icon">${icon}</span><b>${title}</b><small>${text}</small></button>`,
-      )
-      .join(
-        "",
-      )}</div>${!data.products.length ? `<div class="start-banner"><div><h2>Добавьте товары в каталог</h2><p>Создайте позицию, затем внесите поступление.</p></div>${priv() ? button("＋ Создать первую позицию", "editProduct()", "primary") : ""}</div>` : ""}<div class="dashboard-grid"><section class="panel"><div class="section-head"><h2>Нужно принять</h2><span class="section-number">${pending.length}</span></div>${pending.map(docRow).join("") || '<div class="quiet-empty"><b>Все отправления приняты</b></div>'}</section><section class="panel"><div class="section-head"><h2>Продолжить работу</h2></div>${
-      scopedDocs
-        .filter((d) => d.status === "draft" && canStore(d.shop))
-        .slice(-5)
-        .reverse()
-        .map(docRow)
-        .join("") ||
-      '<div class="quiet-empty"><b>Незавершённых документов нет</b></div>'
-    }</section></div><div class="section-head recent-head"><h2>Последние операции</h2></div><div class="panel">${
-      scopedDocs
-        .filter((d) => !["draft", "cancelled"].includes(d.status))
-        .slice(-5)
-        .reverse()
-        .map(docRow)
-        .join("") ||
-      '<div class="small-empty">Проведённые документы появятся здесь.</div>'
-    }</div>`;
-  } catch (error) {
-    if (root === $("content"))
-      root.innerHTML = '<div class="error">' + esc(error.message) + "</div>";
-  }
+ const root=$('content'),request=++screenRequest;
+ root.innerHTML='<div class="small-empty">Собираем рабочий стол…</div>';
+ try {
+  const report=await api(reportURL());
+  if(tab!=='home'||root!==$('content')||request!==screenRequest)return;
+  const shop=scopeShop(),pending=incoming(),scopedDocs=data.documents.filter(inShop);
+  const title=shop<0?'Рабочий стол':`Магазин ${shop+1} · ${data.shops[shop]}`;
+  const totals=report.shops.reduce((a,item)=>({revenue:a.revenue+item.netRevenue,cash:a.cash+item.cash,stock:a.stock+item.inventoryUnits,sales:a.sales+item.salesCount}),{revenue:0,cash:0,stock:0,sales:0});
+  const allDrafts=scopedDocs.filter(d=>d.status==='draft'&&canStore(d.shop)),drafts=allDrafts.slice(-4).reverse();
+  const recent=scopedDocs.filter(d=>!['draft','cancelled'].includes(d.status)).slice(-6).reverse();
+  root.innerHTML=`<section class="work-hero"><div class="work-hero-main"><div class="eyebrow">В ПОТОКЕ. ПОД КОНТРОЛЕМ.</div><h1>${esc(title)}</h1><p>Видеть главное. Делать следующий шаг.<br>Товары, деньги и сервис — в одном рабочем ритме.</p><div class="hero-actions"><button class="primary hero-primary" onclick="go('pos')">Открыть кассу <span>↗</span></button><button class="hero-secondary" onclick="repairsStartIntake()">Принять в ремонт <span>⌁</span></button></div></div><div class="hero-status-card"><span class="hero-status-label">СЕЙЧАС В РАБОТЕ</span><div class="hero-work-count"><strong>${allDrafts.length}</strong><span>черновиков<br>можно продолжить</span></div><div class="hero-status-divider"></div><button onclick="go('transfer')"><span><i class="status-pulse"></i> Ожидают приёмки</span><b>${pending.length} →</b></button><button onclick="go('repairs')"><span>Ремонты на точках</span><b id="overview-repairs-count">Открыть →</b></button></div></section><div class="workspace-section-label"><span>ПУЛЬС БИЗНЕСА</span><button class="export" onclick="go('analytics')">Открыть аналитику ↗</button></div><div class="overview-metrics"><div class="overview-metric metric-blue"><span>После возвратов</span><strong>${money(totals.revenue)}</strong><small>${totals.sales} ${totals.sales===1?'продажа':'продаж'} за период</small></div><div class="overview-metric"><span>На складе сейчас</span><strong>${totals.stock}<em>шт.</em></strong><small>Доступный товар на выбранных точках</small></div><div class="overview-metric"><span>Наличные в кассах</span><strong>${money(totals.cash)}</strong><small>Текущий остаток, не выручка</small></div><div class="overview-metric metric-amber"><span>Входящие перемещения</span><strong>${pending.length}<em>док.</em></strong><small>Проверить и подтвердить получение</small></div></div><details class="overview-period"><summary>Период показателей: ${esc(reportPeriodLabel())}</summary>${periodPicker()}</details><section class="workflow-actions"><button onclick="newDocument('receipt')"><span class="workflow-icon">↓</span><div><b>Принять товар</b><small>Позиции, номера, фактическая закупка</small></div><span class="workflow-arrow">↗</span></button><button onclick="newDocument('transfer')"><span class="workflow-icon">⇄</span><div><b>Переместить товар</b><small>Со склада — в путь — на другую точку</small></div><span class="workflow-arrow">↗</span></button><button onclick="go('repairs')"><span class="workflow-icon">⌁</span><div><b>Открыть сервис</b><small>Приём телефона и этапы ремонта</small></div><span class="workflow-arrow">↗</span></button></section>${shop<0?`<div class="workspace-section-label"><span>МАГАЗИНЫ</span><small>Выберите точку, чтобы работать с её складом и кассой</small></div><div class="shop-grid">${report.shops.map(item=>`<button class="shop-card panel" aria-label="Открыть магазин ${item.shop+1}" onclick="selectShop(${item.shop},'home')"><div class="shop-card-top"><span class="store-number">0${item.shop+1}</span><span class="store-live"><i></i> Точка</span></div><h2>${esc(item.name)}</h2><dl><div><dt>Товар</dt><dd>${item.inventoryUnits} шт.</dd></div><div><dt>Выручка</dt><dd>${money(item.netRevenue)}</dd></div><div><dt>Наличные</dt><dd>${money(item.cash)}</dd></div><div><dt>Продажи</dt><dd>${item.salesCount}</dd></div></dl><b>Открыть склад и кассу <span>↗</span></b></button>`).join('')}</div>`:`<div class="quick-actions scope-quick-actions"><button onclick="go('products')"><span class="quick-icon">▣</span><b>Склад магазина</b><small>Товары и конкретные экземпляры</small></button><button onclick="go('finance')"><span class="quick-icon">₽</span><b>Касса магазина</b><small>Деньги и кассовые операции</small></button><button onclick="newDocument('transfer')"><span class="quick-icon">⇄</span><b>Переместить товар</b><small>Отправить на другую точку</small></button></div>`}<div class="work-queue-grid"><section class="panel work-queue"><div class="section-head"><div><span class="eyebrow">СЛЕДУЮЩИЙ ШАГ</span><h2>Продолжить работу</h2></div><span class="section-number">${allDrafts.length}</span></div>${drafts.map(docRow).join('')||'<div class="quiet-empty"><span class="empty-check">✓</span><b>Всё завершено</b><p>Новых незавершённых документов нет.</p></div>'}</section><section class="panel work-queue"><div class="section-head"><div><span class="eyebrow">ВХОДЯЩИЕ</span><h2>Нужно принять</h2></div><span class="section-number">${pending.length}</span></div>${pending.map(docRow).join('')||'<div class="quiet-empty"><span class="empty-check">✓</span><b>Все отправления приняты</b><p>Товар уже доступен на точках.</p></div>'}</section></div><div class="workspace-section-label"><span>ЛЕНТА ДВИЖЕНИЙ</span><button class="export" onclick="go('operations')">Другие операции ↗</button></div><section class="panel recent-movements">${recent.map(docRow).join('')||'<div class="quiet-empty"><b>Здесь появится движение</b><p>Создайте позицию и оформите первую приёмку.</p></div>'}</section>`;
+  // Repair summary is optional to the overview, never a fabricated counter.
+  api('/api/repairs'+(shop>=0?'?shop='+shop:'')).then(result=>{if(root!==$('content')||tab!=='home'||request!==screenRequest)return;const summary=result.summary;if(summary&&Number.isInteger(summary.active))$('overview-repairs-count').textContent=summary.active+' в работе →';}).catch(()=>{});
+ }catch(error){if(root===$('content'))root.innerHTML='<div class="error">'+esc(error.message)+'</div>';}
 }
+
 function operationsHome() {
   $("content").innerHTML =
     `<div class="heading"><div><div class="eyebrow">ДОПОЛНИТЕЛЬНЫЕ ДЕЙСТВИЯ</div><h1>Другие операции</h1><p>Возвраты, списания и контроль истории.</p></div></div><div class="operation-grid">${[
@@ -1380,7 +1364,7 @@ function restoreBackupDialog() {
   try {
    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
    const result=await api('/api/backup/preview',{file:encoded});
-   show(`<h2>Копия проверена</h2><p>Товаров: ${result.counts.products}. Экземпляров: ${result.counts.units}. Документов: ${result.counts.documents}. Сотрудников: ${result.counts.staff}.</p><p>После восстановления используйте логин и пароль, сохранённые в этой копии.</p><form><label>Ваш текущий пароль администратора<input type="password" name="password" autocomplete="current-password" required></label><label>Введите ВОССТАНОВИТЬ<input name="confirmation" required></label><button type="submit" class="primary" data-submit>Заменить базу данными копии</button></form>`,async(values,form)=>{
+   show(`<h2>Копия проверена</h2><p>Товаров: ${result.counts.products}. Экземпляров: ${result.counts.units}. Документов: ${result.counts.documents}. Сотрудников: ${result.counts.staff}. Ремонтов: ${result.counts.repairs||0}.</p>${result.version===1?'<p class="notice">Копия прежней версии: заказов ремонта в ней нет.</p>':''}<p>После восстановления используйте логин и пароль, сохранённые в этой копии.</p><form><label>Ваш текущий пароль администратора<input type="password" name="password" autocomplete="current-password" required></label><label>Введите ВОССТАНОВИТЬ<input name="confirmation" required></label><button type="submit" class="primary" data-submit>Заменить базу данными копии</button></form>`,async(values,form)=>{
     const button=form.querySelector('button');button.disabled=true;
     try {await api('/api/backup/restore',{id:result.id,password:values.get('password'),confirm:values.get('confirmation')});location.reload();}
     catch(error){toast(error.message);button.disabled=false;}

@@ -21,6 +21,7 @@ import {
 import { recoverAdmin, recoveryStatus } from "./recovery.mjs";
 import { previewCatalogCSV, importCatalogCSV } from "../lib/catalog-csv.mjs";
 import { salesAnalytics } from "../lib/sales-analytics.mjs";
+import { repairAction, repairView } from "../lib/repairs.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -358,7 +359,7 @@ export async function createApp(options = {}) {
           if(!priv(auth.user))throw new AccessError('Каталог изменяет только руководитель или администратор');
           return json(previewCatalogCSV(store.read(),data.csv,auth.user));
         }
-        if (!["/api/action", "/api/users", "/api/cash", "/api/catalog/import"].includes(path))
+        if (!["/api/action", "/api/users", "/api/cash", "/api/catalog/import", "/api/repairs"].includes(path))
           throw errorResponse(404, "Маршрут не найден");
         const key = request.headers["idempotency-key"];
         if (typeof key !== "string" || !/^[\w-]{16,100}$/.test(key))
@@ -398,6 +399,7 @@ export async function createApp(options = {}) {
           if (path === "/api/users") value = staffChange(state, data, user);
           else if (path === "/api/cash") value = cashChange(state, data, user);
           else if (path === "/api/catalog/import") value = importCatalogCSV(state,data.csv,user);
+          else if (path === "/api/repairs") value = repairAction(state,data,user);
           else {
             if (
               state.documents.length >= 100000 ||
@@ -427,6 +429,11 @@ export async function createApp(options = {}) {
             .run(user.id, key, requestHash, JSON.stringify(record), Date.now());
           return record;
         });
+        if(path === "/api/repairs") {
+          const user=authenticated(request).user;
+          const report=repairView(store.read(),user);
+          return json({ok:true,...result,repair:report.repairs.find(job=>job.id===result.result)});
+        }
         if (path === "/api/users" || path === "/api/cash" || path === "/api/catalog/import")
           return json({ ok: true, ...result });
         return json({
@@ -453,6 +460,7 @@ export async function createApp(options = {}) {
             return response.end(bytes);
           } finally {pendingDownloads--;if(directory)await rm(directory,{recursive:true,force:true});}
         }
+        if(path === '/api/repairs')return json(repairView(state,user,new URL(request.url,origin).searchParams.get('shop')));
         if (path === "/api/state") return json(view(state, user));
         if(path === '/api/history') {
           return json(serialHistory(state,user,new URL(request.url,origin).searchParams.get('serial')));
@@ -493,6 +501,8 @@ export async function createApp(options = {}) {
         "/recover-account": ["recover.html", "text/html"],
         "/recover.js": ["recover.js", "text/javascript"],
         "/sales-analytics.js": ["sales-analytics.js", "text/javascript"],
+        "/repair-ui.js": ["repair-ui.js", "text/javascript"],
+        "/repairs.css": ["repairs.css", "text/css"],
         "/app.js": ["app.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"],
         "/favicon.svg": ["favicon.svg", "image/svg+xml"],

@@ -102,8 +102,10 @@ try {
   await page
     .getByRole("heading", { name: "Рабочий стол", exact: true })
     .waitFor();
+  await page.locator(".overview-period > summary").click();
   await page.locator("#report-date").fill("2026-01-01");
   await page.locator("#report-date").dispatchEvent("change");
+  await page.locator(".overview-period > summary").click();
   await page.getByRole("button", { name: "Сегодня", exact: true }).click();
   await page.locator(".shop-card").first().waitFor();
   await page.screenshot({
@@ -216,7 +218,8 @@ try {
       .count(),
     0,
   );
-  await page.getByRole("button", { name: /Продать.*Выбрать товары/ }).click();
+  await page.locator("aside").getByRole("button", { name: "Продажи", exact: false }).click();
+  await page.getByRole("button", { name: "＋ Новая продажа", exact: true }).click();
   await page.locator("#form select[name=payment]").selectOption("cash");
   await page.locator("#form button[type=submit]").click();
   await page.locator("#outgoing-serial-input").waitFor();
