@@ -13,7 +13,7 @@ async function serviceSetFavorite(id,value,input) {
  if(servicesSaving){input.checked=!value;return;}
  const p=prod(id);if(!p||!priv())return;
  const owner=session.user.id,role=session.user.role,generation=servicesGeneration;
- const isCurrent=()=>session?.user.id===owner&&session?.user.role===role&&servicesGeneration===generation;
+ const isCurrent=()=>session?.user?.id===owner&&session?.user?.role===role&&servicesGeneration===generation;
  servicesSaving=true;input.disabled=true;
  try {
   const result=await api('/api/action',{action:'product',product:{...p,posFavorite:value}});

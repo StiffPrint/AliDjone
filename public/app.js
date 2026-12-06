@@ -235,6 +235,7 @@ function storeOptions(selected, restrict = true) {
     .join("");
 }
 function loginScreen() {
+  clearPosWorkspace();
   if(typeof clearDataSafety==='function')clearDataSafety();
   if(typeof clearServicesWorkspace==='function')clearServicesWorkspace();
   if ($("dialog")?.open) $("dialog").close();
@@ -317,6 +318,7 @@ function go(value) {
   currentDoc = null;
   docFilter = "all";
   render();
+  if(value==='pos'||(value==='home'&&cashier())){window.scrollTo({top:0,behavior:'instant'});posMeasureCart();}
 }
 function workspaceNav() {
  if(technician())return [['repairs','⌁','Мастерская','Рабочая зона']];
@@ -335,6 +337,8 @@ function workspaceNav() {
 }
 function render() {
  if(!data)return;
+ posRememberView();
+ posLayoutObserver?.disconnect();
  session.user=data.user;
  if(technician())return typeof workshopShell==='function'?workshopShell():$('app').innerHTML='<div class="empty">Загружаем мастерскую…</div>';
  if(tab==='pos' && scopeShop()<0){selectedShop=0;filter=0;}
@@ -344,8 +348,10 @@ function render() {
   const heading=lastGroup===group?'':`<div class="navlabel">${group}</div>`;lastGroup=group;
   return heading+`<button class="nav ${active===value?'active':''}" onclick="go('${value}')"><span class="nav-icon">${icon}</span><span class="nav-text">${label}</span>${value==='transfer'&&incoming().length?'<span class="nav-count">'+incoming().length+'</span>':''}</button>`;
  }).join('');
- const scopeLabel=scopeShop()<0?'Все магазины':data.shops[scopeShop()];
- $('app').innerHTML=`<div class="shell lab-shell"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div><div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${stockProducts().reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header><div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div><div class="header-actions"><span id="transfer-notification-bell"></span><button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header><div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div><div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div><div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div><div id="transfer-notification-banner"></div><section class="content" id="content"></section></main></div>`;
+ const scopeLabel=scopeShop()<0?'Все магазины':data.shops[scopeShop()],isPos=tab==='pos'||(tab==='home'&&cashier());
+ const shopOptions=data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('');
+ const posHeader=isPos?`<div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><h1>Касса · ${esc(scopeLabel)}</h1></div>${priv()?`<label class="pos-shop-switch">Точка<select id="shop-scope" onchange="selectShop(Number(this.value))">${shopOptions}</select></label>`:''}`:'';
+ $('app').innerHTML=`<div class="shell lab-shell ${isPos?'pos-shell':''}"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div>${isPos?'<div id="transfer-notification-sidebar" class="sidebar-transfer-notification"></div>':''}<div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${stockProducts().reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header class="workspace-header">${isPos?posHeader:`<div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div>`}<div class="header-actions"><span id="transfer-notification-bell"></span>${isPos?`<button type="button" class="pos-sections-control secondary" onclick="workspaceLauncher()" aria-label="Разделы">☰</button><button type="button" class="secondary pos-report-link" onclick="go('finance')">Отчёт и наличные</button>`:''}<button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header><div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div><div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div>${isPos?'':`<div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div>`}<div id="transfer-notification-banner"></div><section class="content" id="content"></section></main></div>`;
  if(tab==='home')cashier()?posScreen():home();
  else if(tab==='pos')posScreen();
  else if(tab==='repairs')typeof repairsScreen==='function'?repairsScreen():$('content').innerHTML='<div class="panel small-empty">Модуль ремонта подключается…</div>';
@@ -382,12 +388,16 @@ function workspaceLauncherResults(query) {
 document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&session?.user){event.preventDefault();workspaceLauncher();}});
 
 async function refresh() {
+  if(busy||scanPending)return toast("Дождитесь сохранения");
+  const owner=session,previous=data;
   try {
-    data = await api("/api/state");
+    const latest=await api("/api/state");
+    if(owner!==session||previous!==data||busy||scanPending)return;
+    data=latest;
     render();
     toast("Данные обновлены");
   } catch (e) {
-    toast(e.message);
+    if(owner===session)toast(e.message);
   }
 }
 function products() {
@@ -1084,6 +1094,7 @@ function editUser(id) {
           active: f.has("active"),
           password: f.get("password") || undefined,
         });
+        busy=false;
         $("dialog").close();
         await refresh();
         toast("Доступ сохранён");
@@ -1453,16 +1464,39 @@ async function serialHistory(id) {
  }catch(error){if(document.contains(loading))loading.textContent=error.message;}
 }
 let posDraftId=null,posQuery='',posPayment='cash';
+const posViews=new Map();let posLayoutObserver=null;
+const posViewKey=()=>session?.user?[session.user.id,session.user.role,scopeShop()].join(':'):'';
+function posRememberView(){
+ const cart=document.querySelector('.pos-cart[data-pos-owner]');if(!cart)return;
+ posViews.set(cart.dataset.posOwner,{draftId:cart.dataset.posDraft,payment:$('pos-payment')?.value||'cash',tender:$('pos-tender')?.value||'',scrollTop:cart.querySelector('.pos-cart-lines')?.scrollTop||0,draftActions:cart.querySelector('.pos-draft-actions')?.open||false});
+}
+function clearPosWorkspace(){posViews.clear();posDraftId=null;posQuery='';posPayment='cash';posLayoutObserver?.disconnect();posLayoutObserver=null;}
+function posMeasureCart(){
+ const cart=document.querySelector('.pos-shell .pos-cart');if(!cart)return;
+ const headerHeight=Math.ceil(document.querySelector('.pos-shell .workspace-header')?.getBoundingClientRect().height||0);
+ cart.style.setProperty('--pos-header-height',headerHeight+'px');
+ const available=Math.max(0,Math.floor(window.innerHeight-Math.max(headerHeight+12,cart.getBoundingClientRect().top)-16))+'px';
+ if(cart.style.getPropertyValue('--pos-available-height')!==available)cart.style.setProperty('--pos-available-height',available);
+}
+function posObserveLayout(){
+ posLayoutObserver?.disconnect();posLayoutObserver=new ResizeObserver(()=>posMeasureCart());
+ for(const element of document.querySelectorAll('.pos-shell .workspace-header,.pos-shell .lab-notice,.pos-shell #transfer-notification-banner'))posLayoutObserver.observe(element);
+ posMeasureCart();
+}
+window.addEventListener('resize',()=>posMeasureCart());
 function posDraft() {
  let draft=doc(posDraftId);
  if(!draft || draft.status!=='draft' || draft.type!=='sale' || draft.shop!==scopeShop() || draft.actor_id!==session.user.id)draft=data.documents.filter(d=>d.type==='sale'&&d.status==='draft'&&d.shop===scopeShop()&&d.actor_id===session.user.id).at(-1);
  posDraftId=draft?.id||null;return draft;
 }
-function posScreen() {
+function posScreen({reset=false}={}) {
+ if(!reset)posRememberView();
  const draft=posDraft(),lines=draft?.lines||[],sum=lines.reduce((n,l)=>n+l.quantity*l.sell,0);
- if(draft)posPayment=draft.payment;
+ const viewKey=posViewKey();if(reset)posViews.delete(viewKey);
+ const previous=posViews.get(viewKey),saved=previous&&(previous.draftId===(draft?.id||'')||(!previous.draftId&&draft))?previous:null;
+ posPayment=saved?.payment||(draft?.payment||'cash');
  const services=data.products.filter(p=>p.kind==='service'&&p.posFavorite===true);
- $('content').innerHTML=`<div class="heading pos-heading"><div><div class="eyebrow">РАБОЧЕЕ МЕСТО КАССИРА</div><h1>Касса · ${esc(data.shops[scopeShop()])}</h1><p>Сканируйте серийник телефона или штрихкод товара. Для услуги нажмите кнопку.</p></div><button class="secondary" onclick="go('finance')">Отчёт и наличные</button></div><div class="pos-grid"><section class="panel pos-pick"><form id="pos-search-form"><div class="pos-search-anchor"><label for="pos-search">Серийный номер, штрихкод или название</label><input id="pos-search" type="search" value="${esc(posQuery)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pos-suggestions" placeholder="Сканируйте код или начните вводить название"><div id="pos-suggestions" class="pos-suggestions" role="listbox" aria-label="Результаты поиска" hidden></div></div><button type="submit" class="primary" data-submit>Добавить / найти</button></form><section class="pos-quick-services"><div class="pos-services-heading"><h3>Быстрые услуги</h3><button type="button" class="export" onclick="go('services')">Все услуги${priv()?' и настройка':' '} →</button></div>${services.length?`<div class="service-shortcuts">${services.map(p=>`<button type="button" class="secondary" onclick="posAddProduct('${p.id}')">${esc(positionLabel(p))}<b>${money(p.sell)}</b></button>`).join('')}</div>`:'<p class="hint">Частые услуги пока не выбраны. Все услуги доступны через поиск и отдельный раздел.</p>'}</section><div id="pos-results"></div></section><section class="panel pos-cart"><div class="section-head"><h2>Продажа ${draft?'№'+draft.number:''}</h2><span class="section-number">${lines.reduce((n,l)=>n+l.quantity,0)} поз.</span></div>${lines.map(l=>`<div class="pos-line"><div><b>${esc(l.name)}</b><small>${l.quantity} × ${money(l.sell)}${l.serial_ids.length?' · '+l.serial_ids.map(id=>esc(unit(id)?.serial||'')).join(', '):''}</small></div><strong>${money(l.quantity*l.sell)}</strong><button class="export" aria-label="Убрать ${esc(l.name)}" onclick="posRemove('${l.id}')">×</button></div>`).join('')||'<div class="quiet-empty"><b>Корзина пуста</b><p>Добавьте товар или услугу слева.</p></div>'}<div class="sale-total">К оплате <b>${money(sum)}</b></div><label>Способ оплаты<select id="pos-payment" onchange="posPayment=this.value;posChange()"><option value="cash" ${posPayment==='cash'?'selected':''}>Наличные</option><option value="card" ${posPayment==='card'?'selected':''}>Карта / безналичные</option></select></label><div id="pos-tender-wrap"><label>Получено наличными, ₽<input id="pos-tender" inputmode="decimal" placeholder="Сумма от покупателя" oninput="posChange()"></label><p id="pos-change" aria-live="polite"></p></div><button id="pos-checkout" class="primary full" data-submit ${!lines.length?'disabled':''} onclick="posCheckout()">Завершить продажу</button>${draft?`<button class="export full" onclick="posCancel()">Отменить эту продажу</button><p class="hint">Черновик сохранён. Остатки изменятся после завершения продажи.</p>`:''}</section></div>`;
+ $('content').innerHTML=`<div class="pos-grid"><section class="panel pos-pick"><form id="pos-search-form"><div class="pos-search-anchor"><label for="pos-search">Серийный номер, штрихкод или название</label><input id="pos-search" type="search" value="${esc(posQuery)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pos-suggestions" placeholder="Сканируйте код или начните вводить название"><div id="pos-suggestions" class="pos-suggestions" role="listbox" aria-label="Результаты поиска" hidden></div></div><button type="submit" class="primary" data-submit>Добавить / найти</button></form><section class="pos-quick-services"><div class="pos-services-heading"><h3>Быстрые услуги</h3><button type="button" class="export" onclick="go('services')">Все услуги${priv()?' и настройка':' '} →</button></div>${services.length?`<div class="service-shortcuts">${services.map(p=>`<button type="button" class="secondary" onclick="posAddProduct('${p.id}')">${esc(positionLabel(p))}<b>${money(p.sell)}</b></button>`).join('')}</div>`:'<p class="hint">Частые услуги пока не выбраны. Все услуги доступны через поиск и отдельный раздел.</p>'}</section><div id="pos-results"></div></section><section class="panel pos-cart" data-pos-owner="${esc(viewKey)}" data-pos-draft="${esc(draft?.id||'')}"><div class="section-head pos-cart-head"><h2>Продажа ${draft?'№'+draft.number:''}</h2><span class="section-number">${lines.reduce((n,l)=>n+l.quantity,0)} поз.</span></div><div class="pos-cart-lines" role="region" tabindex="0" aria-label="Товары в продаже">${lines.map(l=>`<div class="pos-line"><div><b>${esc(l.name)}</b><small>${l.quantity} × ${money(l.sell)}${l.serial_ids.length?' · '+l.serial_ids.map(id=>esc(unit(id)?.serial||'')).join(', '):''}</small></div><strong>${money(l.quantity*l.sell)}</strong><button class="export" aria-label="Убрать ${esc(l.name)}" onclick="posRemove('${l.id}')">×</button></div>`).join('')||'<div class="quiet-empty"><b>Корзина пуста</b><p>Добавьте товар или услугу слева.</p></div>'}</div><div class="pos-checkout-panel"><div class="sale-total">К оплате <b>${money(sum)}</b></div><label>Способ оплаты<select id="pos-payment" onchange="posPayment=this.value;posChange()"><option value="cash" ${posPayment==='cash'?'selected':''}>Наличные</option><option value="card" ${posPayment==='card'?'selected':''}>Карта / безналичные</option></select></label><div id="pos-tender-wrap"><label>Получено, ₽<input id="pos-tender" value="${esc(saved?.tender||'')}" inputmode="decimal" placeholder="Сумма от покупателя" oninput="posChange()"></label><p id="pos-change" aria-live="polite"></p></div><button id="pos-checkout" class="primary full" data-submit ${!lines.length?'disabled':''} onclick="posCheckout()">Завершить продажу</button>${draft?`<details class="pos-draft-actions" ${saved?.draftActions?'open':''}><summary>Черновик сохранён</summary><p class="hint">Остатки изменятся после завершения продажи.</p><button class="export full" onclick="posCancel()">Отменить эту продажу</button></details>`:''}</div></section></div>`;
  const input=$('pos-search');posActiveSuggestion=-1;posSuggestionsOpen=Boolean(posQuery.trim());
  input.oninput=()=>{posQuery=input.value;posActiveSuggestion=-1;posSuggestionsOpen=Boolean(posQuery.trim());posResults();};
  input.onfocus=()=>{if(posQuery.trim()){posSuggestionsOpen=true;posResults();}};
@@ -1475,6 +1509,8 @@ function posScreen() {
  };
  $('pos-search-form').onsubmit=e=>{e.preventDefault();posScan(input.value);};
  posResults();posChange();
+ posObserveLayout();
+ const cartLines=document.querySelector('.pos-cart-lines');if(saved&&cartLines)cartLines.scrollTop=saved.scrollTop;
 }
 let posActiveSuggestion=-1,posSuggestionsOpen=false;
 function posSearchRows() {
@@ -1511,7 +1547,7 @@ async function posScan(value) {
 }
 async function posAddSerial(unitId) {
  if(busy)return;busy=true;
- try {const d=await ensurePosDraft();await posMutate({action:'serial_add',id:d.id,serial:unit(unitId).serial});posQuery='';posScreen();$('pos-search').focus();}
+ try {const d=await ensurePosDraft();await posMutate({action:'serial_add',id:d.id,serial:unit(unitId).serial});posQuery='';posScreen();$('pos-search').focus({preventScroll:true});}
  catch(error){toast(error.message);}finally{busy=false;}
 }
 function posSelectableUnits(productId) {
@@ -1550,7 +1586,7 @@ async function posAddProduct(productId) {
   if(line&&p.kind!=='service'&&line.quantity>=p.quantities[scopeShop()])throw Error('В корзине уже всё доступное количество этой позиции');
   if(line)await posMutate({action:'update_line',id:d.id,line:line.id,quantity:line.quantity+1});
   else await posMutate({action:'line',id:d.id,product:productId,quantity:1});
-  posQuery='';posScreen();$('pos-search').focus();
+  posQuery='';posScreen();$('pos-search').focus({preventScroll:true});
  }catch(error){toast(error.message);}finally{busy=false;}
 }
 async function posRemove(lineId) {
@@ -1571,12 +1607,12 @@ async function posCheckout() {
   if(!/^\d+(?:\.\d{1,2})?$/.test(raw)||Math.round(Number(raw)*100)<sum)return toast('Укажите полученную сумму не меньше суммы продажи');
  }
  busy=true;$('pos-checkout').disabled=true;
- try {if(d.payment!==posPayment)await posMutate({action:'payment',id:d.id,payment:posPayment});await posMutate({action:'post',id:d.id});posDraftId=null;posQuery='';posScreen();toast('Продажа завершена · '+money(sum));}
+ try {if(d.payment!==posPayment)await posMutate({action:'payment',id:d.id,payment:posPayment});await posMutate({action:'post',id:d.id});posDraftId=null;posQuery='';posScreen({reset:true});toast('Продажа завершена · '+money(sum));}
  catch(error){toast(error.message);if($('pos-checkout'))$('pos-checkout').disabled=false;}finally{busy=false;}
 }
 async function posCancel() {
  if(busy||!confirm('Отменить эту продажу?'))return;busy=true;
- try{await posMutate({action:'cancel',id:posDraftId});posDraftId=null;posScreen();}catch(error){toast(error.message);}finally{busy=false;}
+ try{await posMutate({action:'cancel',id:posDraftId});posDraftId=null;posScreen({reset:true});}catch(error){toast(error.message);}finally{busy=false;}
 }
 
 function inventoryScreen() {

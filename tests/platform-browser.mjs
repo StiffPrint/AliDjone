@@ -90,7 +90,10 @@ try {
  await page.getByRole('button',{name:'Завершить продажу',exact:true}).click();
  await page.getByText('Корзина пуста',{exact:true}).waitFor();
  assert.equal(app.store.read().documents.filter(d=>d.type==='sale'&&d.status==='posted'&&d.payment==='card').length,1);
- await page.getByRole('button',{name:'Отчёт и наличные',exact:true}).click();
+ // The compact mobile header exposes reports through the section menu.
+ const reportButton=page.getByRole('button',{name:'Отчёт и наличные',exact:true});
+ if(await reportButton.isVisible())await reportButton.click();
+ else{await page.getByRole('button',{name:'Разделы',exact:true}).click();await page.locator('.launcher-row').filter({has:page.locator('b',{hasText:/^Касса$/})}).click();}
  await page.getByRole('heading',{name:'Касса · Магазин 1',exact:true}).waitFor();
  await page.getByRole('heading',{name:'Товары и услуги за период',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'⇄ Перевести деньги',exact:true}).count(),0);

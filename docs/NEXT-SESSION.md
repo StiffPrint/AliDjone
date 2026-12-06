@@ -78,7 +78,7 @@ transfer-notifications,service-stock-separation на временных база
 Новые целевые проверки: dashboard-metrics, central-workshop; браузеры
 dashboard-browser (5185) и central-workshop-browser (5183), включая роли,
 передачу, утверждение, центральные FIFO/кассу и сохранение старых ремонтов.
-Финальная регрессия: 110/110 Node, 13/13 Python, все 14 браузерных сценариев,
+Финальная регрессия: 110/110 Node, 13/13 Python, все 15 браузерных сценариев,
 lint и build прошли. Лаборатория перезапущена; все бизнес-таблицы побайтово
 сверены по строкам с проверенной копией — без изменений. Создан локальный мастер
 `lab-technician`; пароль только в outputs/lab-access.txt/json.
@@ -120,3 +120,16 @@ writeBlocked=true+revision до удаленияguard(commitpoint). До commit 
 после открытия записи rollbackDB запрещён. Server production pinned canonical DB
 /var/lib/alidjone/warehouse.sqlite и требуетсуществующийвалидныйфайл доStore/migration.
 Никогда не запускайте старыйmain поверх schema2 без защищённого fallback.
+
+
+## Последняя доработка: компактная касса
+
+POS у admin/leader/manager и cashier использует `.pos-shell`: один заголовок
+«Касса · точка», выбор точки администратора в шапке, bell в sidebar/mobileheader.
+`pos-cart-lines` — отдельная область scroll/keyboard, `pos-checkout-panel` — оплата
+под списком. `posViews` в памяти сохраняет payment/tender/scroll по user/role/shop
+с проверкой draft ID; очищается на login/checkout/cancel. ResizeObserver учитывает
+фактическую высоту шапки и баннера. Refresh игнорирует старый session/data snapshot;
+после успешного staff POST busy снимается до штатного обновления.
+Все15 браузерных сценариев, lint/build прошли, живой smoke admin/cashier read-only.
+Контрольная точка: `../_backups/compact-pos-verified-2026-12-06T18-38-46.650Z/`.

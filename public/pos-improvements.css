@@ -178,3 +178,115 @@ input.pos-unit-search, .pos-unit-search input {
   .pos-unit-option > :first-child { flex-basis: 100%; }
   .pos-unit-option > span:last-child:not(:first-child) { flex-basis: auto; }
 }
+
+/* A sale keeps its items scrollable and its payment controls together. */
+.pos-shell .workspace-header {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  height: auto; min-height: 60px; padding: 10px 24px;
+}
+.pos-shell .workspace-header .workspace-breadcrumb { flex: 1; min-width: 0; gap: 8px; }
+.pos-shell .workspace-header h1 { margin: 0; color: #1d344e; font-size: 25px; line-height: 1.2; letter-spacing: -.5px; }
+.pos-shell .workspace-breadcrumb > .lab-tag { display: none; }
+.pos-shell .workspace-header .header-actions { gap: 8px; margin-left: auto; }
+.pos-shell .workspace-header .command-trigger { display: grid; place-items: center; flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 0; }
+.pos-shell .workspace-header .command-trigger > span { font-size: 20px; }
+.pos-shell .workspace-header .command-trigger kbd { display: none; }
+.pos-shell .workspace-header .refresh-control { width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 21px; }
+.pos-shell .pos-report-link { min-height: 40px; padding: 9px 12px; font-size: 14px; white-space: normal; }
+.pos-shell .pos-sections-control { display: none; }
+.pos-shell .pos-shop-switch { display: flex; align-items: center; gap: 8px; margin: 0; color: #526780; font-size: 14px; }
+.pos-shell .pos-shop-switch select { min-width: 0; width: 180px; min-height: 40px; padding: 8px 10px; border: 1px solid #c6d3e2; border-radius: 9px; background: #fff; color: #294765; font-size: 16px; }
+.pos-shell .lab-notice { min-height: 24px; padding: 5px 24px; }
+.pos-shell .lab-notice > span, .pos-shell .lab-notice small { font-size: 11px; line-height: 1.4; }
+.pos-shell .mobile-nav { display: none; }
+.pos-shell .content { padding: 18px 24px 24px; }
+.pos-shell .pos-grid { align-items: start; gap: 18px; }
+.pos-shell .pos-pick { padding: 20px; }
+.pos-shell .pos-search-anchor > label { font-size: 15px; }
+.pos-shell .pos-search-anchor > #pos-search { min-height: 50px; padding: 12px 14px; font-size: 18px; }
+.pos-shell .pos-pick #pos-search-form { gap: 10px; }
+.pos-shell .pos-pick #pos-search-form > button { min-height: 44px; padding: 10px 16px; }
+.pos-shell .pos-services-heading { margin-top: 18px; }
+.pos-shell .pos-quick-services .service-shortcuts { max-height: 132px; margin: 8px 0 12px; overflow-y: auto; }
+.pos-shell .pos-cart {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  height: var(--pos-available-height, calc(100dvh - 160px));
+  max-height: var(--pos-available-height, calc(100dvh - 160px));
+  padding: 0; overflow: hidden; position: sticky; top: calc(var(--pos-header-height, 60px) + 12px);
+  border: 1px solid #c7d5e5; border-top: 3px solid #2865cc; border-radius: 14px;
+}
+.pos-shell .pos-cart-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin: 0; padding: 12px 16px; border-bottom: 1px solid #dfe6ef; }
+.pos-shell .pos-cart-head h2 { margin: 0; color: #213d5c; font-size: 20px; line-height: 1.35; }
+.pos-shell .pos-cart-lines { flex: 1 1 auto; min-height: 0; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.pos-shell .pos-cart-lines:focus-visible { outline: 2px solid #4783de; outline-offset: -3px; }
+.pos-shell .pos-cart .pos-line { display: grid; grid-template-columns: minmax(0, 1fr) max-content 44px; align-items: center; gap: 6px 10px; min-height: 60px; padding: 8px 0; }
+.pos-shell .pos-line > div { min-width: 0; }
+.pos-shell .pos-line b { display: block; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.pos-shell .pos-line small { margin-top: 2px; color: #526780; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.pos-shell .pos-line > strong { order: 0; color: #233e60; font-size: 16px; line-height: 1.3; white-space: nowrap; }
+.pos-shell .pos-line > .export { order: 0; align-self: center; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 4px; border-radius: 8px; color: #526780; font-size: 26px; }
+.pos-shell .pos-line > .export:hover { background: #edf2f8; color: #233e60; }
+.pos-shell .pos-cart-lines .quiet-empty { min-height: 120px; padding: 28px 16px; }
+.pos-shell .pos-checkout-panel { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 16px; border-top: 1px solid #cbd9e9; background: #f7faff; box-shadow: 0 -4px 12px #203b5a08; }
+.pos-shell .pos-checkout-panel .sale-total { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; margin: 0; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid #dce5ef; font-size: 20px; }
+.pos-shell .pos-checkout-panel .sale-total b { font-size: 28px; line-height: 1.25; white-space: nowrap; }
+.pos-shell .pos-checkout-panel label { min-width: 0; margin: 0; color: #425c78; font-size: 14px; line-height: 1.35; }
+.pos-shell .pos-checkout-panel input, .pos-shell .pos-checkout-panel select { min-height: 44px; margin-top: 6px; padding: 10px 12px; font-size: 16px; line-height: 1.35; }
+.pos-shell .pos-checkout-panel #pos-tender-wrap { min-width: 0; margin: 0; }
+.pos-shell .pos-checkout-panel #pos-change { min-height: 0; margin: 0; padding: 4px 0 0; font-size: 14px; line-height: 1.35; }
+.pos-shell .pos-checkout-panel:has(#pos-tender-wrap[hidden]) > label { grid-column: 1 / -1; }
+.pos-shell .pos-checkout-panel #pos-checkout { grid-column: 1 / -1; min-height: 48px; margin: 0; padding: 11px 14px; font-size: 16px; }
+.pos-shell .pos-draft-actions { grid-column: 1 / -1; min-width: 0; margin: 0; color: #526780; font-size: 13px; }
+.pos-shell .pos-draft-actions > summary { min-height: 30px; padding: 6px 0; cursor: pointer; font-size: 13px; line-height: 1.4; }
+.pos-shell .pos-draft-actions .full { min-height: 44px; margin: 6px 0 0; padding: 9px 12px; font-size: 14px; }
+.pos-shell .pos-draft-actions .hint { margin: 8px 0 0; padding: 0; color: #526780; font-size: 13px; line-height: 1.5; }
+.pos-shell .transfer-alert { margin: 8px 24px 0; padding: 12px 16px; gap: 12px; }
+.pos-shell .transfer-alert-icon { width: 36px; height: 36px; }
+.pos-shell .transfer-alert button { min-height: 40px; padding: 10px 14px; font-size: 14px; }
+.pos-shell .sidebar-transfer-notification { margin: 8px 0 0; padding: 0 10px 18px; }
+.pos-shell .sidebar-transfer-notification .transfer-bell { justify-content: space-between; width: 100%; min-height: 60px; gap: 10px; padding: 13px 12px; border: 1px solid #5b7eb5; border-radius: 12px; background: #203f6c; color: #f4f8ff; font-size: 16px; }
+.pos-shell .sidebar-transfer-notification .transfer-bell.has-pending { border-color: #93b7f5; background: #245fd1; box-shadow: 0 4px 14px #0e245b30; }
+.pos-shell .sidebar-transfer-notification .transfer-bell > span:first-child { display: grid; place-items: center; flex: none; }
+.pos-shell .sidebar-transfer-notification .transfer-bell svg { width: 28px; height: 28px; }
+.pos-shell .sidebar-transfer-notification .transfer-bell-label { display: inline; font-size: 16px; }
+.pos-shell .sidebar-transfer-notification .transfer-bell b { flex: none; min-width: 26px; height: 26px; background: #fff; color: #174987; font-size: 14px; }
+@media (min-width: 901px) {
+  .pos-shell .workspace-header #transfer-notification-bell { display: none; }
+}
+@media (max-width: 1100px) {
+  .pos-shell .pos-cart { position: static; height: auto; max-height: none; }
+  .pos-shell .pos-cart-lines { flex: 0 1 auto; max-height: 320px; }
+}
+@media (max-width: 900px) {
+  .pos-shell .workspace-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 40px 40px; gap: 8px; min-height: 64px; padding: 10px 16px; }
+  .pos-shell .workspace-header .header-actions { display: contents; }
+  .pos-shell .workspace-header #transfer-notification-bell { display: block; grid-column: 1; grid-row: 1; }
+  .pos-shell .workspace-header .workspace-breadcrumb { grid-column: 2; grid-row: 1; }
+  .pos-shell .workspace-header h1 { font-size: 22px; overflow-wrap: anywhere; }
+  .pos-shell .pos-sections-control { display: grid; place-items: center; grid-column: 3; grid-row: 1; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 1px solid #c6d3e2; border-radius: 9px; background: #fff; color: #294765; font-size: 21px; }
+  .pos-shell .workspace-header .refresh-control { grid-column: 4; grid-row: 1; }
+  .pos-shell .workspace-header .command-trigger, .pos-shell .pos-report-link { display: none; }
+  .pos-shell .pos-shop-switch { grid-column: 1 / -1; grid-row: 2; gap: 10px; font-size: 14px; }
+  .pos-shell .pos-shop-switch select { flex: 1; width: 100%; min-height: 40px; }
+  .pos-shell .workspace-header .transfer-bell { position: relative; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 8px; }
+  .pos-shell .workspace-header .transfer-bell svg { width: 25px; height: 25px; }
+  .pos-shell .workspace-header .transfer-bell-label { display: none; }
+  .pos-shell .workspace-header .transfer-bell b { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; font-size: 13px; }
+  .pos-shell .lab-notice { padding: 5px 16px; }
+  .pos-shell .lab-notice small { display: none; }
+  .pos-shell .transfer-alert { margin: 8px 16px 0; padding: 12px; }
+  .pos-shell .transfer-alert small { display: none; }
+  .pos-shell .content { padding: 14px 16px 24px; }
+}
+@media (max-width: 600px) {
+  .pos-shell .workspace-header h1 { font-size: 20px; }
+  .pos-shell .pos-grid { gap: 14px; }
+  .pos-shell .pos-pick #pos-search-form { padding: 16px; }
+  .pos-shell .pos-cart-head { min-height: 52px; padding: 10px 14px; }
+  .pos-shell .pos-cart-lines { max-height: min(240px, 30dvh); padding: 0 12px; }
+  .pos-shell .pos-cart .pos-line { grid-template-columns: minmax(0, 1fr) max-content 44px; gap: 6px 8px; padding: 8px 0; }
+  .pos-shell .pos-cart .pos-line small { font-size: 14px; }
+  .pos-shell .pos-checkout-panel { gap: 8px 10px; padding: 12px 14px; }
+  .pos-shell .pos-checkout-panel .sale-total { font-size: 20px; }
+  .pos-shell .pos-checkout-panel .sale-total b { font-size: 27px; }
+}
