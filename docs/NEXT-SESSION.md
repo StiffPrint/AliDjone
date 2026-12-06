@@ -46,6 +46,10 @@ Gitremote лаборатории указывает на локальную ис
 quantities/availability/balances[id] для service нет. Внутренние данные SQLite
 и история не удаляются. На клиенте stockProducts() выбирает только товары;
 productDetails(service) направляет на serviceDetails(), без остатков по точкам.
+Поиск кассы возвращает позиции per productID, в том числе при совпадении части
+серийника. Выбор телефона идёт через posPickUnit(): поиск доступного экземпляра,
+исключение номеров корзины и прямое сканирование полного номера. Размеры кассы
+и окна выбора увеличены; регрессия tests/pos-product-selection-browser.mjs.
 
 Проверки:62 Node-тест,4 Python-теста, синтаксисJS и сборка;
 браузеры platform,analytics,lab,repair,repair-usability,pos-improvements,

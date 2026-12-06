@@ -1415,7 +1415,7 @@ function posScreen() {
  const draft=posDraft(),lines=draft?.lines||[],sum=lines.reduce((n,l)=>n+l.quantity*l.sell,0);
  if(draft)posPayment=draft.payment;
  const services=data.products.filter(p=>p.kind==='service'&&p.posFavorite===true);
- $('content').innerHTML=`<div class="heading"><div><div class="eyebrow">РАБОЧЕЕ МЕСТО КАССИРА</div><h1>Касса · ${esc(data.shops[scopeShop()])}</h1><p>Сканируйте серийник телефона или штрихкод товара. Для услуги нажмите кнопку.</p></div><button class="secondary" onclick="go('finance')">Отчёт и наличные</button></div><div class="pos-grid"><section class="panel pos-pick"><form id="pos-search-form"><div class="pos-search-anchor"><label for="pos-search">Серийный номер, штрихкод или название</label><input id="pos-search" type="search" value="${esc(posQuery)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pos-suggestions" placeholder="Сканируйте код или начните вводить название"><div id="pos-suggestions" class="pos-suggestions" role="listbox" aria-label="Результаты поиска" hidden></div></div><button type="submit" class="primary" data-submit>Добавить / найти</button></form><section class="pos-quick-services"><div class="pos-services-heading"><h3>Быстрые услуги</h3><button type="button" class="export" onclick="go('services')">Все услуги${priv()?' и настройка':' '} →</button></div>${services.length?`<div class="service-shortcuts">${services.map(p=>`<button type="button" class="secondary" onclick="posAddProduct('${p.id}')">${esc(positionLabel(p))}<b>${money(p.sell)}</b></button>`).join('')}</div>`:'<p class="hint">Частые услуги пока не выбраны. Все услуги доступны через поиск и отдельный раздел.</p>'}</section><div id="pos-results"></div></section><section class="panel pos-cart"><div class="section-head"><h2>Продажа ${draft?'№'+draft.number:''}</h2><span class="section-number">${lines.reduce((n,l)=>n+l.quantity,0)} поз.</span></div>${lines.map(l=>`<div class="pos-line"><div><b>${esc(l.name)}</b><small>${l.quantity} × ${money(l.sell)}${l.serial_ids.length?' · '+l.serial_ids.map(id=>esc(unit(id)?.serial||'')).join(', '):''}</small></div><strong>${money(l.quantity*l.sell)}</strong><button class="export" aria-label="Убрать ${esc(l.name)}" onclick="posRemove('${l.id}')">×</button></div>`).join('')||'<div class="quiet-empty"><b>Корзина пуста</b><p>Добавьте товар или услугу слева.</p></div>'}<div class="sale-total">К оплате <b>${money(sum)}</b></div><label>Способ оплаты<select id="pos-payment" onchange="posPayment=this.value;posChange()"><option value="cash" ${posPayment==='cash'?'selected':''}>Наличные</option><option value="card" ${posPayment==='card'?'selected':''}>Карта / безналичные</option></select></label><div id="pos-tender-wrap"><label>Получено наличными, ₽<input id="pos-tender" inputmode="decimal" placeholder="Сумма от покупателя" oninput="posChange()"></label><p id="pos-change" aria-live="polite"></p></div><button id="pos-checkout" class="primary full" data-submit ${!lines.length?'disabled':''} onclick="posCheckout()">Завершить продажу</button>${draft?`<button class="export full" onclick="posCancel()">Отменить эту продажу</button><p class="hint">Черновик сохранён. Остатки изменятся после завершения продажи.</p>`:''}</section></div>`;
+ $('content').innerHTML=`<div class="heading pos-heading"><div><div class="eyebrow">РАБОЧЕЕ МЕСТО КАССИРА</div><h1>Касса · ${esc(data.shops[scopeShop()])}</h1><p>Сканируйте серийник телефона или штрихкод товара. Для услуги нажмите кнопку.</p></div><button class="secondary" onclick="go('finance')">Отчёт и наличные</button></div><div class="pos-grid"><section class="panel pos-pick"><form id="pos-search-form"><div class="pos-search-anchor"><label for="pos-search">Серийный номер, штрихкод или название</label><input id="pos-search" type="search" value="${esc(posQuery)}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pos-suggestions" placeholder="Сканируйте код или начните вводить название"><div id="pos-suggestions" class="pos-suggestions" role="listbox" aria-label="Результаты поиска" hidden></div></div><button type="submit" class="primary" data-submit>Добавить / найти</button></form><section class="pos-quick-services"><div class="pos-services-heading"><h3>Быстрые услуги</h3><button type="button" class="export" onclick="go('services')">Все услуги${priv()?' и настройка':' '} →</button></div>${services.length?`<div class="service-shortcuts">${services.map(p=>`<button type="button" class="secondary" onclick="posAddProduct('${p.id}')">${esc(positionLabel(p))}<b>${money(p.sell)}</b></button>`).join('')}</div>`:'<p class="hint">Частые услуги пока не выбраны. Все услуги доступны через поиск и отдельный раздел.</p>'}</section><div id="pos-results"></div></section><section class="panel pos-cart"><div class="section-head"><h2>Продажа ${draft?'№'+draft.number:''}</h2><span class="section-number">${lines.reduce((n,l)=>n+l.quantity,0)} поз.</span></div>${lines.map(l=>`<div class="pos-line"><div><b>${esc(l.name)}</b><small>${l.quantity} × ${money(l.sell)}${l.serial_ids.length?' · '+l.serial_ids.map(id=>esc(unit(id)?.serial||'')).join(', '):''}</small></div><strong>${money(l.quantity*l.sell)}</strong><button class="export" aria-label="Убрать ${esc(l.name)}" onclick="posRemove('${l.id}')">×</button></div>`).join('')||'<div class="quiet-empty"><b>Корзина пуста</b><p>Добавьте товар или услугу слева.</p></div>'}<div class="sale-total">К оплате <b>${money(sum)}</b></div><label>Способ оплаты<select id="pos-payment" onchange="posPayment=this.value;posChange()"><option value="cash" ${posPayment==='cash'?'selected':''}>Наличные</option><option value="card" ${posPayment==='card'?'selected':''}>Карта / безналичные</option></select></label><div id="pos-tender-wrap"><label>Получено наличными, ₽<input id="pos-tender" inputmode="decimal" placeholder="Сумма от покупателя" oninput="posChange()"></label><p id="pos-change" aria-live="polite"></p></div><button id="pos-checkout" class="primary full" data-submit ${!lines.length?'disabled':''} onclick="posCheckout()">Завершить продажу</button>${draft?`<button class="export full" onclick="posCancel()">Отменить эту продажу</button><p class="hint">Черновик сохранён. Остатки изменятся после завершения продажи.</p>`:''}</section></div>`;
  const input=$('pos-search');posActiveSuggestion=-1;posSuggestionsOpen=Boolean(posQuery.trim());
  input.oninput=()=>{posQuery=input.value;posActiveSuggestion=-1;posSuggestionsOpen=Boolean(posQuery.trim());posResults();};
  input.onfocus=()=>{if(posQuery.trim()){posSuggestionsOpen=true;posResults();}};
@@ -1432,19 +1432,20 @@ function posScreen() {
 let posActiveSuggestion=-1,posSuggestionsOpen=false;
 function posSearchRows() {
  const q=posQuery.trim().toLowerCase(),selected=new Set((posDraft()?.lines||[]).flatMap(l=>l.serial_ids));
- const serialRows=q?data.units.filter(u=>u.shop===scopeShop()&&u.status==='available'&&!selected.has(u.id)&&u.serial.toLowerCase().includes(q)).slice(0,8).map(u=>({type:'serial',id:u.id,product:prod(u.product),serial:u.serial})):[];
- const products=catalogMatches(data.products,posQuery).filter(p=>p.kind==='service'||p.quantities[scopeShop()]>0).slice(0,16).map(p=>({type:'product',id:p.id,product:p}));
- return [...serialRows,...products].slice(0,20);
+ const serialProducts=new Set(q?data.units.filter(u=>u.shop===scopeShop()&&u.status==='available'&&!selected.has(u.id)&&u.serial.toLowerCase().includes(q)).map(u=>u.product):[]);
+ const matches=new Map(catalogMatches(data.products,posQuery).map(p=>[p.id,p]));
+ for(const p of data.products)if(serialProducts.has(p.id))matches.set(p.id,p);
+ return [...matches.values()].filter(p=>p.kind==='service'||p.quantities[scopeShop()]>0).slice(0,20).map(p=>({type:'product',id:p.id,product:p}));
 }
 function posCloseSuggestions(){posSuggestionsOpen=false;posActiveSuggestion=-1;const list=$('pos-suggestions');if(list)list.hidden=true;$('pos-search')?.setAttribute('aria-expanded','false');$('pos-search')?.removeAttribute('aria-activedescendant');}
-function posChooseSuggestion(index){const row=posSearchRows()[index];if(!row)return;posCloseSuggestions();if(row.type==='serial')posAddSerial(row.id);else posAddProduct(row.id);}
+function posChooseSuggestion(index){const row=posSearchRows()[index];if(!row)return;posCloseSuggestions();posAddProduct(row.id);}
 function posResults() {
  const list=$('pos-suggestions'),input=$('pos-search');if(!list||!input)return;
  const rows=posSearchRows(),open=posSuggestionsOpen;
  list.hidden=!open;input.setAttribute('aria-expanded',String(open));
  if(posActiveSuggestion>=rows.length)posActiveSuggestion=-1;
  if(posActiveSuggestion>=0)input.setAttribute('aria-activedescendant','pos-suggestion-'+posActiveSuggestion);else input.removeAttribute('aria-activedescendant');
- list.innerHTML=rows.length?rows.map((row,index)=>`<button type="button" role="option" id="pos-suggestion-${index}" aria-selected="${index===posActiveSuggestion}" class="pos-suggestion ${index===posActiveSuggestion?'is-active':''}" onpointerdown="event.preventDefault()" onclick="posChooseSuggestion(${index})"><span><b>${esc(positionLabel(row.product))}</b><small>${row.type==='serial'?'Экземпляр · '+esc(row.serial):row.product.kind==='service'?'Услуга · '+esc(row.product.barcode):esc(row.product.barcode)+' · '+row.product.quantities[scopeShop()]+' шт.'}</small></span><strong>${money(row.product.sell)}</strong></button>`).join(''):'<div class="pos-search-empty">Ничего не найдено. Проверьте код или откройте наличие других точек.</div>';
+ list.innerHTML=rows.length?rows.map((row,index)=>`<button type="button" role="option" id="pos-suggestion-${index}" data-pos-product="${esc(row.id)}" aria-selected="${index===posActiveSuggestion}" class="pos-suggestion ${index===posActiveSuggestion?'is-active':''}" onpointerdown="event.preventDefault()" onclick="posChooseSuggestion(${index})"><span><b>${esc(positionLabel(row.product))}</b><small>${row.product.kind==='service'?'Услуга · '+esc(row.product.barcode):esc(row.product.barcode)+' · '+row.product.quantities[scopeShop()]+' шт. на точке'+(row.product.kind==='phone'?' · Выбрать экземпляр':'')}</small></span><strong>${money(row.product.sell)}</strong></button>`).join(''):'<div class="pos-search-empty">Ничего не найдено. Проверьте код или откройте наличие других точек.</div>';
  const goods=stockProducts().filter(p=>p.quantities[scopeShop()]>0);
  $('pos-results').innerHTML=`<details class="pos-catalog" ${posQuery?'':'open'}><summary>Товары на точке <span>${goods.length}</span></summary><div class="pos-product-list">${goods.slice(0,40).map(p=>`<button type="button" class="product-search-row" onclick="posAddProduct('${p.id}')"><span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)} · ${p.quantities[scopeShop()]} шт.</small></span><strong>${money(p.sell)}</strong></button>`).join('')||'<p class="hint">Доступных товаров пока нет. Примите входящее перемещение или поступление.</p>'}</div></details>`;
 }
@@ -1466,14 +1467,35 @@ async function posAddSerial(unitId) {
  try {const d=await ensurePosDraft();await posMutate({action:'serial_add',id:d.id,serial:unit(unitId).serial});posQuery='';posScreen();$('pos-search').focus();}
  catch(error){toast(error.message);}finally{busy=false;}
 }
+function posSelectableUnits(productId) {
+ const selected=new Set((posDraft()?.lines||[]).flatMap(l=>l.serial_ids));
+ return data.units.filter(u=>u.product===productId&&u.shop===scopeShop()&&u.status==='available'&&!selected.has(u.id));
+}
+function posPickUnit(productId) {
+ const p=prod(productId);if(!p||p.kind!=='phone')return;
+ if(!posSelectableUnits(productId).length)return toast('Нет свободных экземпляров с серийным номером');
+ show(`<div class="pos-unit-picker"><h2>Выберите экземпляр</h2><p class="pos-unit-product">${esc(positionLabel(p))}</p><label class="pos-unit-search">IMEI или серийный номер<input type="search" id="pos-unit-search" autocomplete="off" placeholder="Отсканируйте или введите номер"></label><p class="pos-unit-hint">Выберите телефон, который передаёте покупателю. Полный номер можно отсканировать и нажать Enter.</p><div class="pos-unit-count" id="pos-unit-count"></div><p class="pos-unit-status" id="pos-unit-status" role="status" hidden></p><div class="pos-unit-results" id="pos-unit-results"></div></div>`);
+ const input=$('pos-unit-search'),results=$('pos-unit-results'),status=$('pos-unit-status');
+ const choose=id=>{if(busy)return;$('dialog').close();posAddSerial(id);};
+ const update=()=>{
+  const q=input.value.trim().toLowerCase(),available=posSelectableUnits(productId),matches=available.filter(u=>u.serial.toLowerCase().includes(q));
+  $('pos-unit-count').textContent=q?'Найдено: '+matches.length+' · доступно к выбору: '+available.length:'Доступно к выбору: '+available.length;
+  status.hidden=true;
+  results.innerHTML=matches.slice(0,100).map(u=>`<button type="button" class="product-search-row pos-unit-option" data-pos-unit="${esc(u.id)}"><span><code>${esc(u.serial)}</code><small>На этой точке</small></span><b>Выбрать →</b></button>`).join('')||'<p class="pos-unit-hint">Номер не найден среди доступных экземпляров этой позиции.</p>';
+  if(matches.length>100)results.insertAdjacentHTML('beforeend','<p class="pos-unit-hint">Показаны первые 100 экземпляров. Уточните номер в поиске.</p>');
+  results.querySelectorAll('[data-pos-unit]').forEach(button=>button.onclick=()=>choose(button.dataset.posUnit));
+ };
+ input.oninput=update;input.onkeydown=event=>{
+  if(event.key!=='Enter')return;event.preventDefault();
+  const q=input.value.trim().toLowerCase(),exact=posSelectableUnits(productId).find(u=>u.serial.toLowerCase()===q);
+  if(exact)choose(exact.id);else{status.textContent='Выберите экземпляр из списка или отсканируйте полный номер.';status.hidden=false;}
+ };update();
+}
 async function posAddProduct(productId) {
  if(busy)return;const p=prod(productId);if(!p)return;
  if(p.kind!=='service'&&p.quantities[scopeShop()]<=0)return toast('Товар недоступен на этой точке. Сначала подтвердите получение или приёмку.');
  if(p.kind==='phone') {
-  const selected=new Set((posDraft()?.lines||[]).flatMap(l=>l.serial_ids));
-  const units=data.units.filter(u=>u.product===productId&&u.shop===scopeShop()&&u.status==='available'&&!selected.has(u.id));
-  if(!units.length)return toast('Нет свободных экземпляров с серийным номером');
-  show(`<h2>Выберите экземпляр</h2><p>${esc(positionLabel(p))}</p><div class="serial-list">${units.map(u=>`<button class="product-search-row" onclick="$('dialog').close();posAddSerial('${u.id}')"><code>${esc(u.serial)}</code><span>Добавить →</span></button>`).join('')}</div>`);return;
+  posPickUnit(productId);return;
  }
  busy=true;
  try {
