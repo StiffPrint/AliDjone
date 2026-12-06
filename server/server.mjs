@@ -20,6 +20,7 @@ import {
 } from "../lib/warehouse.mjs";
 import { recoverAdmin, recoveryStatus } from "./recovery.mjs";
 import { previewCatalogCSV, importCatalogCSV } from "../lib/catalog-csv.mjs";
+import { salesAnalytics } from "../lib/sales-analytics.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -456,6 +457,12 @@ export async function createApp(options = {}) {
         if(path === '/api/history') {
           return json(serialHistory(state,user,new URL(request.url,origin).searchParams.get('serial')));
         }
+        if(path === '/api/sales-analytics') {
+          const params=new URL(request.url,origin).searchParams;
+          const allowed=new Set(['from','to','shop','brand','kind','product','employee','payment','q','eventMode']);
+          for(const key of params.keys())if(!allowed.has(key) || params.getAll(key).length!==1)throw errorResponse(400,'Неизвестный или повторяющийся фильтр аналитики');
+          return json(salesAnalytics(state,user,Object.fromEntries(params)));
+        }
         if (path === "/api/finance") {
           const params = new URL(request.url, origin).searchParams;
           const rawShop = params.get("shop");
@@ -485,6 +492,7 @@ export async function createApp(options = {}) {
         "/": ["index.html", "text/html"],
         "/recover-account": ["recover.html", "text/html"],
         "/recover.js": ["recover.js", "text/javascript"],
+        "/sales-analytics.js": ["sales-analytics.js", "text/javascript"],
         "/app.js": ["app.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"],
         "/favicon.svg": ["favicon.svg", "image/svg+xml"],

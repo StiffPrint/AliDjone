@@ -222,6 +222,7 @@ function storeOptions(selected, restrict = true) {
     .join("");
 }
 function loginScreen() {
+  if (typeof clearSalesAnalytics === "function") clearSalesAnalytics();
   $("app").innerHTML =
     `<div class="login-wrap"><div class="login-card"><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>STORE / СКЛАД</span></div></div><h1>Вход в склад</h1><p>Продажи, остатки и касса трёх магазинов.</p><form id="login-form"><label>Логин<input placeholder="Например, продавец1" name="login" type="text" autocomplete="username" required maxlength="200"></label><label>Пароль<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><p id="login-error" role="alert" class="error" hidden></p><button class="primary full" type="submit">Войти →</button></form><p class="hint">Доступ выдаёт администратор склада.</p></div></div>`;
   const recoveryLogin = new URLSearchParams(location.search).get('login');
@@ -312,6 +313,7 @@ function render() {
   if(cashier()) {
     nav.splice(0,nav.length,["home","▧","Касса точки"],["products","▣","Мой склад"],["availability","⌕","Другие точки"],["transfer","⇄","Перемещения"],["sale","↗","Продажи"]);
   } else if(priv()) nav.push(["inventory","✓","Инвентаризация"]);
+  nav.push(["analytics", "▤", "Аналитика продаж"]);
   nav.push(["finance", "₽", priv() ? "Финансы и касса" : "Касса"]);
   if (session.user.role === "admin")
     nav.push(["users", "♙", "Сотрудники"], ["admin", "⚙", "Администрирование"]);
@@ -323,6 +325,7 @@ function render() {
   if (tab === "home") cashier() ? posScreen() : home();
   else if (tab === "admin") adminHome();
   else if (tab === "operations") operationsHome();
+  else if (tab === "analytics") salesAnalyticsScreen();
   else if (tab === "finance") financeScreen();
   else if (tab === "availability") availabilityScreen();
   else if (tab === "products") products();
@@ -1514,7 +1517,7 @@ function catalogImportDialog() {
  });
 }
 function downloadCSVFile(name,rows) {
- const csv='\uFEFF'+rows.map(row=>row.map(value=>{let text=String(value??'');if(/^[=+@\-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(';')).join('\r\n');
+ const csv='\uFEFF'+rows.map(row=>row.map(value=>{let text=String(value??'');if(typeof value==='string' && /^\s*[=+@\-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(';')).join('\r\n');
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 const catalogHeaders=['brand','name','sku','barcode','kind','color','storageGb','ramGb','sell','buy'];
