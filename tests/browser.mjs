@@ -30,7 +30,7 @@ const product = run({
   },
 });
 const receipt = run({ action: "create", type: "receipt", shop: 0 });
-run({ action: "line", id: receipt, product });
+run({ action: "line", id: receipt, product, buy: 1000000 });
 const line = state.documents.at(-1).lines[0].id;
 for (const serial of ["BROWSER-SALE", "BROWSER-LOSS"])
   run({ action: "scan", id: receipt, line, serial });
@@ -63,6 +63,8 @@ try {
   });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on('response',async r=>{if(r.status()>=400&&r.url().includes('/api/'))console.log('HTTP failure',r.status(),r.url(),await r.text());});
+  page.on('pageerror',error=>console.log('UI error',error.message));
   page.on("dialog", (dialog) => dialog.accept());
   async function login(email) {
     await page.goto("http://127.0.0.1:5198");
@@ -133,6 +135,9 @@ try {
     .getByText(/BROWSER-RECEIPT.*добавлен/)
     .waitFor();
   await page.getByRole("button", { name: "К документу", exact: true }).click();
+  await page.getByRole("button", { name: "Указать цену", exact: true }).click();
+  await page.locator('#form input[name=buy]').fill('100');
+  await page.getByRole('button',{name:'Сохранить цену',exact:true}).click();
   await page.getByRole("button", { name: "Провести документ" }).click();
   await page.locator(".heading .status.posted").waitFor();
   await page

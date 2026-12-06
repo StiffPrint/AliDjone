@@ -1,18 +1,25 @@
+import { DatabaseSync } from "node:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { inspectDatabase, makeBackup, restoreDatabase } from "./database-safety.mjs";
 import { Store } from "./store.mjs";
 import { digest, token, hashPassword, verifyPassword } from "./auth.mjs";
 import {
   apply,
   staffChange,
+  serialHistory,
   publicUser,
   view,
   uid,
   AccessError,
+  priv,
 } from "../lib/warehouse.mjs";
 import { recoverAdmin, recoveryStatus } from "./recovery.mjs";
+import { previewCatalogCSV, importCatalogCSV } from "../lib/catalog-csv.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -131,7 +138,7 @@ export async function createApp(options = {}) {
     const chunks = [];
     for await (const chunk of request) {
       size += chunk.length;
-      if (size > 128 * 1024) throw errorResponse(413, "Слишком большой запрос");
+      if (size > (new URL(request.url,origin).pathname === "/api/backup/preview" ? 24 * 1024 * 1024 : new URL(request.url,origin).pathname === "/api/catalog/import" ? 3 * 1024 * 1024 : 128 * 1024)) throw errorResponse(413, "Слишком большой запрос");
       chunks.push(chunk);
     }
     let value;
@@ -144,7 +151,19 @@ export async function createApp(options = {}) {
       throw errorResponse(400, "Некорректный запрос");
     return value;
   }
-  const server = createServer(async (request, response) => {
+  const backupDirectory = options.backupDirectory || process.env.BACKUP_DIR || join(root,'data/backups');
+  let maintenance = false;
+  let databaseEpoch = 0;
+  let pendingPreviews = 0;
+  let pendingDownloads = 0;
+  const writeContext = new AsyncLocalStorage();
+  function ensureWritable() {
+    if(maintenance || (writeContext.getStore() !== undefined && writeContext.getStore() !== databaseEpoch))
+      throw errorResponse(503,'База обновлена или восстанавливается. Обновите страницу и войдите снова');
+  }
+  store.beforeWrite = ensureWritable;
+  const previews = new Map();
+  const server = createServer((request, response) => writeContext.run(databaseEpoch, async () => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "same-origin");
@@ -161,6 +180,7 @@ export async function createApp(options = {}) {
       response.end(JSON.stringify(data));
     };
     try {
+      if (maintenance) throw errorResponse(503, 'Восстановление базы. Повторите вход через минуту');
       const path = new URL(request.url, origin).pathname;
       if (request.method === "GET" && path === "/healthz") {
         const ok =
@@ -178,7 +198,14 @@ export async function createApp(options = {}) {
       if (request.method === "POST") {
         if (request.headers.origin !== origin)
           throw errorResponse(403, "Недопустимый источник запроса");
+        // Authorize large uploads before buffering their contents.
+        if(path === '/api/backup/preview' || path === '/api/catalog/import') {
+          const permission=authenticated(request);
+          if(request.headers['x-csrf-token'] !== permission.session.csrf)throw errorResponse(403,'Обновите страницу и повторите действие');
+          if(path === '/api/backup/preview' ? permission.user.role!=='admin' : !priv(permission.user))throw new AccessError('Недостаточно прав');
+        }
         const data = await body(request);
+        ensureWritable();
         if (path === "/api/admin-recovery/status") {
           throttle(request, "admin-recovery-status");
           return json(recoveryStatus(store, recoveryConfig, data.token));
@@ -208,6 +235,7 @@ export async function createApp(options = {}) {
           } finally {
             loginsInFlight--;
           }
+          ensureWritable();
           // Re-read after asynchronous password work to observe revocations.
           const latest =
             row &&
@@ -235,6 +263,65 @@ export async function createApp(options = {}) {
         const auth = authenticated(request);
         if (request.headers["x-csrf-token"] !== auth.session.csrf)
           throw errorResponse(403, "Обновите страницу и повторите действие");
+        if (path === '/api/backup/preview' || path === '/api/backup/restore') {
+          if(auth.user.role !== 'admin')throw new AccessError('Только администратор управляет копиями');
+          for(const [key,item] of previews)if(item.expires<Date.now()) {previews.delete(key);await rm(item.directory,{recursive:true,force:true});}
+          if(path.endsWith('/preview')) {
+            if(previews.size+pendingPreviews>=3)throw errorResponse(429,'Слишком много подготовленных копий. Повторите через 10 минут');
+            if(typeof data.file!=='string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.file))throw Error('Выберите SQLite-копию');
+            const bytes=Buffer.from(data.file,'base64');
+            if(bytes.length>16*1024*1024 || bytes.subarray(0,16).toString()!=='SQLite format 3\0')throw Error('Некорректная SQLite-копия или размер больше 16 МБ');
+            pendingPreviews++;
+            let directory;
+            try {
+              directory=await mkdtemp(join(tmpdir(),'alidjone-restore-'));
+              const file=join(directory,'restore.sqlite');
+              await writeFile(file,bytes,{mode:0o600});
+              const summary=inspectDatabase(file),id=token();
+              ensureWritable();
+              if(authenticated(request).user.role!=='admin')throw new AccessError('Доступ изменён');
+              previews.set(id,{directory,file,user:auth.user.id,expires:Date.now()+600000});
+              return json({id,...summary});
+            } catch(error) {if(directory)await rm(directory,{recursive:true,force:true});throw error;}
+            finally {pendingPreviews--;}
+          }
+          const preview=previews.get(data.id);
+          if(!preview || preview.expires<Date.now() || preview.user!==auth.user.id || data.confirm!=='ВОССТАНОВИТЬ')throw Error('Сначала проверьте копию и подтвердите восстановление');
+          throttle(request,'backup-restore');
+          const row=store.db.prepare('SELECT password_hash FROM staff WHERE id=?').get(auth.user.id);
+          loginsInFlight++;
+          let validPassword;
+          try {validPassword=await verifyPassword(data.password,row.password_hash);} finally {loginsInFlight--;}
+          ensureWritable();
+          if(!validPassword || store.db.prepare('SELECT password_hash FROM staff WHERE id=?').get(auth.user.id)?.password_hash!==row.password_hash)throw errorResponse(403,'Неверный текущий пароль или доступ изменён');
+          const current=authenticated(request);
+          if(current.user.role!=='admin' || maintenance)throw errorResponse(403,'Доступ изменён');
+          maintenance=true;
+          databaseEpoch++;
+          let restoreLock=false,backupSource;
+          try {
+            if(store.path!==':memory:') {
+              // Reserve SQLite's write lock before the safety snapshot so even
+              // another process cannot write data omitted from that snapshot.
+              store.db.exec('BEGIN IMMEDIATE');restoreLock=true;
+              backupSource=new DatabaseSync(store.path,{readOnly:true});
+            }
+            const safety=join(backupDirectory,'before-restore-'+Date.now()+'-'+token()+'.sqlite');
+            await makeBackup(backupSource||store.db,safety);
+            const latest=authenticated(request);
+            if(latest.user.role!=='admin' || previews.get(data.id)!==preview || preview.expires<Date.now())throw errorResponse(403,'Подтвердите копию заново');
+            restoreDatabase(store.db,preview.file,{lockHeld:restoreLock});
+            restoreLock=false;
+            for(const item of previews.values())await rm(item.directory,{recursive:true,force:true});
+            previews.clear();
+            response.setHeader('Set-Cookie',sessionCookie('',0));
+            await rm(preview.directory,{recursive:true,force:true});
+            return json({ok:true,message:'База восстановлена. Войдите с доступом из резервной копии.'});
+          } finally {
+            if(restoreLock)try{store.db.exec('ROLLBACK');}catch{}
+            backupSource?.close();maintenance=false;
+          }
+        }
         if (path === "/api/logout") {
           store.db
             .prepare("DELETE FROM sessions WHERE token_hash=?")
@@ -250,6 +337,7 @@ export async function createApp(options = {}) {
             throw errorResponse(400, "Текущий пароль неверен");
           const hashed = await hashPassword(data.password);
           store.transaction(() => {
+            authenticated(request);
             // Guard against a concurrent administrator password reset.
             const result = store.db
               .prepare(
@@ -265,7 +353,11 @@ export async function createApp(options = {}) {
           response.setHeader("Set-Cookie", sessionCookie("", 0));
           return json({ ok: true });
         }
-        if (!["/api/action", "/api/users", "/api/cash"].includes(path))
+        if(path === '/api/catalog/import' && data.apply !== true) {
+          if(!priv(auth.user))throw new AccessError('Каталог изменяет только руководитель или администратор');
+          return json(previewCatalogCSV(store.read(),data.csv,auth.user));
+        }
+        if (!["/api/action", "/api/users", "/api/cash", "/api/catalog/import"].includes(path))
           throw errorResponse(404, "Маршрут не найден");
         const key = request.headers["idempotency-key"];
         if (typeof key !== "string" || !/^[\w-]{16,100}$/.test(key))
@@ -285,6 +377,7 @@ export async function createApp(options = {}) {
         const requestHash = digest(path + JSON.stringify(data));
         const result = store.transaction(() => {
           const { user } = authenticated(request);
+          if(path==='/api/catalog/import' && !priv(user))throw new AccessError('Недостаточно прав');
           const previous = store.db
             .prepare(
               "SELECT request_hash,result FROM operations WHERE user_id=? AND key=?",
@@ -303,6 +396,7 @@ export async function createApp(options = {}) {
           let value;
           if (path === "/api/users") value = staffChange(state, data, user);
           else if (path === "/api/cash") value = cashChange(state, data, user);
+          else if (path === "/api/catalog/import") value = importCatalogCSV(state,data.csv,user);
           else {
             if (
               state.documents.length >= 100000 ||
@@ -332,7 +426,7 @@ export async function createApp(options = {}) {
             .run(user.id, key, requestHash, JSON.stringify(record), Date.now());
           return record;
         });
-        if (path === "/api/users" || path === "/api/cash")
+        if (path === "/api/users" || path === "/api/cash" || path === "/api/catalog/import")
           return json({ ok: true, ...result });
         return json({
           ...result,
@@ -342,7 +436,26 @@ export async function createApp(options = {}) {
       if (request.method === "GET" && path.startsWith("/api/")) {
         const { user } = authenticated(request);
         const state = store.read();
+        if(path === '/api/backup') {
+          if(user.role!=='admin')throw new AccessError('Только администратор скачивает полную копию');
+          if(pendingDownloads>=2)throw errorResponse(429,'Копия уже подготавливается. Повторите позже');
+          pendingDownloads++;
+          let directory;
+          try {
+            directory=await mkdtemp(join(tmpdir(),'alidjone-backup-'));
+            const file=join(directory,'warehouse.sqlite');
+            await makeBackup(store.db,file);
+            const bytes=await readFile(file);
+            const latest=authenticated(request);
+            if(latest.user.role!=='admin')throw new AccessError('Доступ изменён');
+            response.writeHead(200,{'Content-Type':'application/vnd.sqlite3','Content-Disposition':'attachment; filename="warehouse-'+new Date().toISOString().slice(0,10)+'.sqlite"'});
+            return response.end(bytes);
+          } finally {pendingDownloads--;if(directory)await rm(directory,{recursive:true,force:true});}
+        }
         if (path === "/api/state") return json(view(state, user));
+        if(path === '/api/history') {
+          return json(serialHistory(state,user,new URL(request.url,origin).searchParams.get('serial')));
+        }
         if (path === "/api/finance") {
           const params = new URL(request.url, origin).searchParams;
           const rawShop = params.get("shop");
@@ -352,6 +465,8 @@ export async function createApp(options = {}) {
             finance(state, user, {
               shop: rawShop === null ? undefined : Number(rawShop),
               date: params.get("date") || undefined,
+              from: params.get("from") || undefined,
+              to: params.get("to") || undefined,
             }),
           );
         }
@@ -399,7 +514,15 @@ export async function createApp(options = {}) {
         status,
       );
     }
-  });
+  }));
+  const cleanup = setInterval(() => {
+    if(maintenance)return;
+    for(const [key,item] of previews)if(item.expires<Date.now()) {
+      previews.delete(key);rm(item.directory,{recursive:true,force:true}).catch(()=>{});
+    }
+  },60000);
+  cleanup.unref();
+  server.once('close',()=>{clearInterval(cleanup);for(const item of previews.values())rm(item.directory,{recursive:true,force:true}).catch(()=>{});previews.clear();});
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
   server.maxHeadersCount = 40;

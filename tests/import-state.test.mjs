@@ -43,8 +43,8 @@ function fixture() {
     },
   });
   const receipt = run({ action: "create", type: "receipt", shop: 0 });
-  run({ action: "line", id: receipt, product: accessory, quantity: 10 });
-  run({ action: "line", id: receipt, product: phone });
+  run({ action: "line", id: receipt, product: accessory, quantity: 10, buy: 100 });
+  run({ action: "line", id: receipt, product: phone, buy: 1000 });
   const line = state.documents.at(-1).lines.at(-1).id;
   for (const serial of ["S1", "S2", "S3"])
     run({ action: "scan", id: receipt, line, serial });

@@ -24,6 +24,8 @@ let session = null,
   busy = false,
   scanPending = 0;
 let selectedShop = -1;
+let selectedFrom = "", selectedTo = "";
+const cashier = () => session?.user.role === "cashier";
 let selectedDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Moscow",
 }).format(new Date());
@@ -43,17 +45,24 @@ function selectShop(shop, nextTab = tab) {
   render();
 }
 function selectDate(value) {
-  selectedDate = value;
+  selectedDate = value; selectedFrom = selectedTo = "";
   render();
 }
 function reportURL() {
   const params = new URLSearchParams();
   if (scopeShop() >= 0) params.set("shop", scopeShop());
-  if (selectedDate) params.set("date", selectedDate);
+  if (selectedFrom || selectedTo) {if(selectedFrom)params.set("from",selectedFrom);if(selectedTo)params.set("to",selectedTo);}
+  else if (selectedDate) params.set("date", selectedDate);
   return "/api/finance?" + params;
 }
+function setReportRange() {
+ const from=$('report-from').value,to=$('report-to').value;
+ if(from && to && from>to)return toast('Начало периода позже окончания');
+ selectedFrom=from;selectedTo=to;selectedDate='';render();
+}
+function reportPeriodLabel() {return selectedFrom||selectedTo ? `${selectedFrom||'начала учёта'} — ${selectedTo||'сегодня'}` : selectedDate ? selectedDate : 'всё время';}
 function periodPicker() {
-  return `<div class="period-picker"><label>Дата (Москва)<input id="report-date" type="date" value="${esc(selectedDate)}" onchange="selectDate(this.value)"></label><button class="secondary" onclick="selectDate(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date()))">Сегодня</button><button class="secondary" onclick="selectDate('')">Всё время</button></div>`;
+  return `<div class="period-picker"><label>Дата (Москва)<input id="report-date" type="date" value="${esc(selectedDate)}" onchange="selectDate(this.value)"></label><button class="secondary" onclick="selectDate(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date()))">Сегодня</button><button class="secondary" onclick="selectDate('')">Всё время</button><label>С<input id="report-from" type="date" value="${esc(selectedFrom)}"></label><label>По<input id="report-to" type="date" value="${esc(selectedTo)}"></label><button class="secondary" onclick="setReportRange()">Показать период</button></div>`;
 }
 const types = {
   receipt: "Приёмка",
@@ -62,6 +71,7 @@ const types = {
   customer_return: "Возврат покупателя",
   supplier_return: "Возврат поставщику",
   writeoff: "Списание",
+  inventory: "Инвентаризация",
 };
 const statuses = {
   draft: "Черновик",
@@ -83,8 +93,9 @@ const roles = {
   admin: "Главный администратор",
   leader: "Руководитель",
   manager: "Менеджер",
+  cashier: "Кассир точки",
 };
-const priv = () => session?.user.role !== "manager";
+const priv = () => ["admin", "leader"].includes(session?.user.role);
 const canStore = (s) => priv() || session.user.shop === s;
 const prod = (id) => data.products.find((p) => p.id === id);
 const doc = (id) => data.documents.find((d) => d.id === id);
@@ -192,7 +203,7 @@ function button(label, onclick, cls = "secondary") {
   return `<button class="${cls}" onclick="${onclick}">${label}</button>`;
 }
 function priceInput(n, label, value, unknown = false) {
-  return `<label>${label}<input name="${n}" ${unknown ? 'inputmode="decimal"' : 'type="number" min="0" step="0.01" required'} value="${value === null ? "?" : value / 100}"></label>`;
+  return `<label>${label}<input name="${n}" ${unknown ? 'inputmode="decimal"' : 'type="number" min="0" step="0.01" required'} value="${value === null ? (unknown ? "?" : "") : value / 100}"></label>`;
 }
 function price(f, key, unknown = false) {
   const raw = String(f.get(key)).trim();
@@ -290,7 +301,7 @@ function render() {
   if (!data) return;
   session.user = data.user;
   const nav = [
-    ["home", "⌂", "Главная"],
+    ["home", "⌂", cashier() ? "Касса точки" : "Главная"],
     ["products", "▣", "Товары"],
     ["availability", "⌕", "Наличие по точкам"],
     ["receipt", "↓", "Приёмка"],
@@ -298,22 +309,24 @@ function render() {
     ["sale", "↗", "Продажи"],
     ["operations", "⋯", "Другие операции"],
   ];
+  if(cashier()) {
+    nav.splice(0,nav.length,["home","▧","Касса точки"],["products","▣","Мой склад"],["availability","⌕","Другие точки"],["transfer","⇄","Перемещения"],["sale","↗","Продажи"]);
+  } else if(priv()) nav.push(["inventory","✓","Инвентаризация"]);
   nav.push(["finance", "₽", priv() ? "Финансы и касса" : "Касса"]);
   if (session.user.role === "admin")
-    nav.push(["admin", "⚙", "Администрирование"]);
+    nav.push(["users", "♙", "Сотрудники"], ["admin", "⚙", "Администрирование"]);
   const active = ["returns", "writeoff", "audit"].includes(tab)
     ? "operations"
-    : tab === "users"
-      ? "admin"
-      : tab;
+    : tab;
   $("app").innerHTML =
     `<div class="shell"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>STORE / СКЛАД</span></div></div><div class="navlabel">РАБОТА С ТОВАРОМ</div>${nav.map(([v, icon, n]) => `<button class="nav ${active === v ? "active" : ""}" onclick="go('${v}')"><span class="nav-icon">${icon}</span>${n}${v === "transfer" && incoming().length ? '<span class="nav-count">' + incoming().length + "</span>" : ""}</button>`).join("")}<div class="navlabel locations">МАГАЗИНЫ</div>${data.shops.map((n, i) => (canStore(i) ? `<button class="nav ${scopeShop() === i ? "active" : ""}" onclick="selectShop(${i},'home')">Магазин ${i + 1} · ${esc(n)}<span>${data.products.reduce((s, p) => s + p.quantities[i], 0)}</span></button>` : "")).join("")}<div class="aside-bottom"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}${session.user.shop !== null ? " · " + esc(data.shops[session.user.shop]) : ""}</small><button class="export" onclick="changePassword()">Изменить пароль</button><button class="export" onclick="logout()">Выйти из аккаунта</button></div></aside><main><header><span>АлиДжон Store <b>/ ${nav.find((x) => x[0] === active)?.[2] || "Склад"}</b></span><div class="header-actions"><button class="export" onclick="refresh()">↻ Обновить</button><span class="avatar">${esc(session.user.name[0])}</span></div></header><div class="mobile-nav">${nav.map(([v, _, n]) => button(n, `go('${v}')`, active === v ? "primary" : "secondary")).join("")}<button class="secondary" onclick="changePassword()">Пароль</button><button class="secondary" onclick="logout()">Выйти</button></div><div class="shop-scope"><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv() ? `<option value="-1" ${scopeShop() < 0 ? "selected" : ""}>Все магазины</option>` : ""}${data.shops.map((n, i) => (canStore(i) ? `<option value="${i}" ${scopeShop() === i ? "selected" : ""}>Магазин ${i + 1} · ${esc(n)}</option>` : "")).join("")}</select></label></div><section class="content" id="content"></section></main></div>`;
-  if (tab === "home") home();
+  if (tab === "home") cashier() ? posScreen() : home();
   else if (tab === "admin") adminHome();
   else if (tab === "operations") operationsHome();
   else if (tab === "finance") financeScreen();
   else if (tab === "availability") availabilityScreen();
   else if (tab === "products") products();
+  else if (tab === "inventory") inventoryScreen();
   else if (tab === "users") userList();
   else if (tab === "audit") auditScreen();
   else if (currentDoc) documentScreen(currentDoc);
@@ -357,7 +370,7 @@ function products() {
           0,
         );
   $("content").innerHTML =
-    `<div class="heading"><div><div class="eyebrow">КАТАЛОГ И ОСТАТКИ</div><h1>Товары на складе</h1><p>Позиции, экземпляры и движение между магазинами.</p></div>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div><div class="catalog-summary"><span><b>${data.products.length}</b> позиций</span><span><b>${count}</b> единиц на складе</span><span><b>${transit}</b> единиц в пути</span></div><div class="panel"><div class="toolbar"><div class="tabs">${["Все магазины", ...data.shops].map((n, i) => ((i === 0 ? priv() : canStore(i - 1)) ? `<button class="${filter === i - 1 ? "selected" : ""}" onclick="selectShop(${i - 1},'products')">${esc(n)}</button>` : "")).join("")}</div>${button("↓ CSV", "exportCSV()", "export")}</div><div class="filters"><label class="search"><input id="search" value="${esc(search)}" placeholder="Название, штрих-код или серийный номер" oninput="search=this.value;productRows()"></label></div><div id="product-rows"></div></div><footer>Создание позиции не меняет остаток<span>Товар появляется после проведения приёмки</span></footer>`;
+    `<div class="heading"><div><div class="eyebrow">КАТАЛОГ И ОСТАТКИ</div><h1>Товары на складе</h1><p>Позиции, экземпляры и движение между магазинами.</p></div>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div><div class="catalog-summary"><span><b>${data.products.length}</b> позиций</span><span><b>${count}</b> единиц на складе</span><span><b>${transit}</b> единиц в пути</span></div><div class="panel"><div class="toolbar"><div class="tabs">${["Все магазины", ...data.shops].map((n, i) => ((i === 0 ? priv() : canStore(i - 1)) ? `<button class="${filter === i - 1 ? "selected" : ""}" onclick="selectShop(${i - 1},'products')">${esc(n)}</button>` : "")).join("")}</div>${button("↓ Остатки CSV", "exportCSV()", "export")}${priv() ? button("↑ Импорт каталога", "catalogImportDialog()", "export") + button("↓ Каталог CSV", "exportCatalogCSV()", "export") : ""}</div><div class="filters"><label class="search"><input id="search" value="${esc(search)}" placeholder="Название, штрих-код или серийный номер" oninput="search=this.value;productRows()"></label></div><div id="product-rows"></div></div><footer>Создание позиции не меняет остаток<span>Товар появляется после проведения приёмки</span></footer>`;
   productRows();
 }
 let availabilityQuery = "";
@@ -366,7 +379,7 @@ function availabilityScreen() {
   availabilityRows();
 }
 function availabilityRows() {
-  const rows = catalogMatches(data.products, availabilityQuery).filter(p =>
+  const rows = catalogMatches(data.products.filter(p=>p.kind!=="service"), availabilityQuery).filter(p =>
     phoneFilters.every(([key]) => !catalogSpecs[key] || specKey(p,key) === catalogSpecs[key]));
   $("availability-rows").innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Комплектация</th>${data.shops.map(shop=>`<th>${esc(shop)}</th>`).join("")}<th>В пути</th></tr></thead><tbody>${rows.map(p=>`<tr><td><b>${esc(positionLabel(p))}</b><small>${esc(specSummary(p) || p.barcode)}</small></td>${p.availability.shops.map(n=>`<td>${n}</td>`).join("")}<td>${p.availability.transit}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">По этим параметрам товаров нет</div>';
 }
@@ -374,10 +387,10 @@ function productRows() {
   const q = search.toLowerCase(),
     rows = data.products.filter(
       (p) =>
-        (filter < 0 || p.quantities[filter] > 0) &&
+        (p.kind === "service" || filter < 0 || p.quantities[filter] > 0) &&
         [
           positionLabel(p),
-          p.barcode,
+          p.sku, p.brand, p.barcode,
           ...data.units.filter((u) => u.product === p.id).map((u) => u.serial),
         ]
           .join(" ")
@@ -385,7 +398,7 @@ function productRows() {
           .includes(q),
     );
   $("product-rows").innerHTML = rows.length
-    ? `<div class="table-wrap"><table><thead><tr><th>ПОЗИЦИЯ</th><th>ШТРИХ-КОД</th><th>ОСТАТОК</th>${priv() ? "<th>ЗАКУПКА / ШТ.</th>" : ""}<th>ПРОДАЖА / ШТ.</th><th></th></tr></thead><tbody>${rows.map((p) => `<tr><td><button class="item-title" onclick="productDetails('${p.id}')">${esc(positionLabel(p))}</button><small>${p.kind === "phone" ? "Телефон" : "Аксессуар"}</small></td><td class="codes">${esc(p.barcode)}</td><td><b>${filter < 0 ? total(p) : p.quantities[filter]} шт.</b><small>${p.availability.shops.map((n, i) => esc(data.shops[i]) + ": " + n).join(" · ")}</small></td>${priv() ? `<td>${money(p.buy)}</td>` : ""}<td>${money(p.sell)}</td><td>${button("Открыть", `productDetails('${p.id}')`)}</td></tr>`).join("")}</tbody></table></div>`
+    ? `<div class="table-wrap"><table><thead><tr><th>ПОЗИЦИЯ</th><th>ШТРИХ-КОД</th><th>ОСТАТОК</th>${priv() ? "<th>ЗАКУПКА / ШТ.</th>" : ""}<th>ПРОДАЖА / ШТ.</th><th></th></tr></thead><tbody>${rows.map((p) => `<tr><td><button class="item-title" onclick="productDetails('${p.id}')">${esc(positionLabel(p))}</button><small>${productType(p)}</small></td><td class="codes">${esc(p.barcode)}</td><td><b>${filter < 0 ? total(p) : p.quantities[filter]} шт.</b><small>${p.availability.shops.map((n, i) => esc(data.shops[i]) + ": " + n).join(" · ")}</small></td>${priv() ? `<td>${money(p.buy)}</td>` : ""}<td>${money(p.sell)}</td><td>${button("Открыть", `productDetails('${p.id}')`)}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="empty"><h2>${data.products.length ? "Позиции не найдены" : "Создайте первую позицию"}</h2><p>После создания добавьте её в приёмку и внесите товары.</p>${priv() ? button("＋ Создать позицию", "editProduct()", "primary") : ""}</div>`;
 }
 const phoneFilters=[
@@ -397,7 +410,7 @@ const catalogSpecs={color:'',storageGb:'',ramGb:''};
 const colorKey=value=>(value||'').toLowerCase().replace(/ё/g,'е');
 const specKey=(product,key)=>key==='color'?colorKey(product.color):String(product[key]??'');
 const specSummary=product=>[product.color,product.storageGb&&product.storageGb+' ГБ памяти',product.ramGb&&product.ramGb+' ГБ ОЗУ'].filter(Boolean).join(' · ');
-const positionLabel=product=>[product.name,specSummary(product)].filter(Boolean).join(' · ');
+const positionLabel=product=>[product.brand,product.name,specSummary(product)].filter(Boolean).join(' · ');
 
 function specFilters(){
  const phones=data.products.filter(product=>product.kind==='phone');
@@ -451,24 +464,29 @@ function addProductColor(panel){
  select.focus();
 }
 
-function editProduct(id,returnDoc){const p=prod(id)||{name:'',barcode:'',kind:'phone',buy:null,sell:0};show(`<h2>${id?'Карточка позиции':'Новая позиция'}</h2><p>Создавайте отдельную карточку для каждого цвета и объёма памяти.</p><form><label>Наименование<input name="name" required maxlength="200" value="${esc(p.name)}"></label><label>Тип<select name="kind" onchange="this.form.querySelector('[data-phone-specs]').hidden=this.value!=='phone'"><option value="phone" ${p.kind==='phone'?'selected':''}>Телефон — серийные номера</option><option value="other" ${p.kind==='other'?'selected':''}>Аксессуар — количество</option></select></label><label>Штрих-код<input name="barcode" required maxlength="100" value="${esc(p.barcode)}"></label><div data-phone-specs ${p.kind==='phone'?'':'hidden'}>
- <label>Цвет<select name="color">${productColorOptions(p.color)}</select></label>
- <button class="secondary" type="button" onclick="this.nextElementSibling.hidden=false;this.nextElementSibling.querySelector('input').focus()">＋ Добавить цвет</button>
- <div class="new-product-color" hidden>
-  <label>Новый цвет<input maxlength="60" placeholder="Название цвета" onkeydown="if(event.key==='Enter'){event.preventDefault();addProductColor(this.closest('.new-product-color'))}"></label>
-  <button class="secondary" type="button" onclick="addProductColor(this.parentElement)">Добавить</button>
- </div>
- <div class="grid2">
-  <label>Встроенная память<select name="storageGb">${memoryOptions([16,32,64,128,256,512,1024],p.storageGb)}</select></label>
-  <label>ОЗУ<select name="ramGb">${memoryOptions([2,3,4,6,8,12],p.ramGb)}</select></label>
- </div>
- </div><div class="grid2">${priv()?priceInput('buy','Закупка за штуку, ₽',p.buy,true):''}${priceInput('sell','Продажа за штуку, ₽',p.sell)}</div>${priv()?'<p>Неизвестная закупка — «?» или пустое поле.</p>':''}<p>Остаток появится после проведения приёмки.</p><button class="primary full" data-submit type="submit">Сохранить позицию</button></form>`,(f,form)=>{try{const newColor=form.querySelector('.new-product-color');if(newColor&&!newColor.hidden&&newColor.querySelector('input').value.trim()){addProductColor(newColor);f=new FormData(form)}const body={id,name:f.get('name'),barcode:f.get('barcode'),kind:f.get('kind'),sell:price(f,'sell')};if(body.kind==='phone')Object.assign(body,{color:f.get('color'),storageGb:f.get('storageGb')?Number(f.get('storageGb')):null,ramGb:f.get('ramGb')?Number(f.get('ramGb')):null});if(priv())body.buy=price(f,'buy',true);act({action:'product',product:body},saved=>{$('dialog').close();toast('Позиция сохранена');if(returnDoc)addLine(returnDoc,saved);else productDetails(saved)})}catch(e){toast(e.message)}})}
+const productType = p => ({phone:'Телефон',other:'Аксессуар',service:'Услуга'}[p.kind] || 'Товар');
+function editProduct(id, returnDoc) {
+ const p=prod(id)||{name:'',brand:'',sku:'',barcode:'',kind:'phone',buy:null,sell:0};
+ show(`<h2>${id?'Карточка позиции':'Новая позиция'}</h2><p>Для каждого цвета и объёма памяти создавайте отдельную комплектацию.</p><form>
+ <div class="grid2"><label>Бренд<input name="brand" maxlength="100" value="${esc(p.brand)}" placeholder="Например, Samsung"></label><label>Модель / наименование<input name="name" required maxlength="200" value="${esc(p.name)}" placeholder="Например, Galaxy A55"></label></div>
+ <label>Тип<select name="kind" onchange="this.form.querySelector('[data-phone-specs]').hidden=this.value!=='phone'"><option value="phone" ${p.kind==='phone'?'selected':''}>Телефон — серийные номера</option><option value="other" ${p.kind==='other'?'selected':''}>Аксессуар — количество</option><option value="service" ${p.kind==='service'?'selected':''}>Услуга — без складского остатка</option></select></label>
+ <div class="grid2"><label>Артикул<input name="sku" maxlength="100" value="${esc(p.sku)}"></label><label>Штрихкод / код услуги<input name="barcode" required maxlength="100" value="${esc(p.barcode)}"></label></div>
+ <div data-phone-specs ${p.kind==='phone'?'':'hidden'}><label>Цвет<select name="color">${productColorOptions(p.color)}</select></label><button class="secondary" type="button" onclick="this.nextElementSibling.hidden=false;this.nextElementSibling.querySelector('input').focus()">＋ Добавить цвет</button><div class="new-product-color" hidden><label>Новый цвет<input maxlength="60" placeholder="Название цвета" onkeydown="if(event.key==='Enter'){event.preventDefault();addProductColor(this.closest('.new-product-color'))}"></label><button class="secondary" type="button" onclick="addProductColor(this.parentElement)">Добавить</button></div><div class="grid2"><label>Встроенная память<select name="storageGb">${memoryOptions([16,32,64,128,256,512,1024],p.storageGb)}</select></label><label>ОЗУ<select name="ramGb">${memoryOptions([2,3,4,6,8,12,16],p.ramGb)}</select></label></div></div>
+ <div class="grid2">${priceInput('sell','Розничная цена, ₽',p.sell)}${priceInput('buy','Ориентировочная закупка, ₽',p.buy,true)}</div><p class="hint">Ориентировочная закупка — справочная. Фактическую стоимость указывайте в каждой приёмке. Услуги не меняют склад.</p><button type="submit" class="primary full" data-submit>Сохранить позицию</button></form>`,(f,form)=>{
+ try {
+  const panel=form.querySelector('.new-product-color');if(panel&&!panel.hidden&&panel.querySelector('input').value.trim()){addProductColor(panel);f=new FormData(form);}
+  const body={id,brand:f.get('brand'),name:f.get('name'),sku:f.get('sku'),barcode:f.get('barcode'),kind:f.get('kind'),sell:price(f,'sell'),buy:price(f,'buy',true)};
+  if(body.kind==='phone')Object.assign(body,{color:f.get('color'),storageGb:f.get('storageGb')?Number(f.get('storageGb')):null,ramGb:f.get('ramGb')?Number(f.get('ramGb')):null});
+  act({action:'product',product:body},saved=>{$('dialog').close();toast('Позиция сохранена');if(returnDoc)addLine(returnDoc,saved);else productDetails(saved);});
+ }catch(error){toast(error.message);}
+ });
+}
 function productDetails(id) {
   const p = prod(id),
     units = data.units.filter((u) => u.product === id),
     docs = data.documents.filter((d) => d.lines.some((l) => l.product === id));
   show(
-    `<h2>${esc(positionLabel(p))}</h2><p>${esc(p.barcode)} · ${p.kind === "phone" ? "Телефон" : "Аксессуар"}</p><div class="card-actions">${priv() ? button("Изменить карточку", `editProduct('${id}')`) : ""}${button("Создать приёмку", `$('dialog').close();newDocument('receipt','${id}')`, "primary")}</div><div class="balance-cards">${data.shops.map((n, i) => `<div><small>${esc(n)}</small><b>${p.availability.shops[i]} шт.</b></div>`).join("")}</div>${units.length ? `<h3>Экземпляры и серийные номера</h3><div class="serial-list">${units.map((u) => `<div class="serial-row"><code>${esc(u.serial)}</code><span>${unitStatuses[u.status]}${u.shop !== null ? " · " + esc(data.shops[u.shop]) : ""}</span></div>`).join("")}</div>` : ""}${p.kind === "phone" ? data.shops.map((name, i) => (data.balances[id][i] > 0 && canStore(i) ? `<div class="notice">${esc(name)}: ${data.balances[id][i]} телефонов из прежней базы без серийников. ${button("Указать номера", `attachLegacy('${id}',${i})`)}</div>` : "")).join("") : ""}<h3>Документы по позиции</h3>${
+    `<h2>${esc(positionLabel(p))}</h2><p>${esc(p.barcode)} · ${productType(p)}</p><div class="card-actions">${priv() ? button("Изменить карточку", `editProduct('${id}')`) : ""}${p.kind!=="service" && !cashier() ? button("Создать приёмку", `$('dialog').close();newDocument('receipt','${id}')`, "primary") : ""}</div><div class="balance-cards">${data.shops.map((n, i) => `<div><small>${esc(n)}</small><b>${p.availability.shops[i]} шт.</b></div>`).join("")}</div>${units.length ? `<h3>Экземпляры и серийные номера</h3><div class="serial-list">${units.map((u) => `<div class="serial-row"><button class="item-title codes" onclick="serialHistory('${u.id}')">${esc(u.serial)}</button><span>${unitStatuses[u.status]}${u.shop !== null ? " · " + esc(data.shops[u.shop]) : ""}</span></div>`).join("")}</div>` : ""}${p.kind === "phone" ? data.shops.map((name, i) => (data.balances[id][i] > 0 && canStore(i) ? `<div class="notice">${esc(name)}: ${data.balances[id][i]} телефонов из прежней базы без серийников. ${button("Указать номера", `attachLegacy('${id}',${i})`)}</div>` : "")).join("") : ""}<h3>Документы по позиции</h3>${
       docs.length
         ? docs
             .slice()
@@ -563,6 +581,7 @@ function documentScreen(id) {
             .join("")
         : '<div class="empty"><h2>Добавьте первую позицию</h2><p>Выберите товар из каталога.</p></div>'
     }</div>${d.type === "sale" ? `<div class="sale-total">Итого: ${money(d.lines.reduce((s, l) => s + l.quantity * l.sell, 0))}</div>` : ""}`;
+  if(d.type==='receipt' && priv())$('content').insertAdjacentHTML('beforeend',`<section class="panel receipt-costs"><h2>Стоимость этой приёмки</h2><p>Проверьте фактическую цену каждой позиции. Цена из карточки не используется.</p>${d.lines.map(l=>`<div class="receipt-cost-row"><div><b>${esc(l.name)}</b><small>${l.quantity} шт. × ${money(l.buy)} = ${l.buy===null?'Неизвестно':money(l.quantity*l.buy)}</small></div>${editable?button('Указать цену',`receiptPriceDialog('${id}','${l.id}')`):''}</div>`).join('')}<div class="sale-total">Итого: ${d.lines.some(l=>l.buy===null)?'Есть неизвестная стоимость':money(d.lines.reduce((sum,l)=>sum+l.quantity*l.buy,0))}</div></section>`);
   const serialForm = $("outgoing-serial");
   if (serialForm)
     serialForm.onsubmit = (e) => {
@@ -583,6 +602,7 @@ function catalogMatches(products, query) {
     .filter(
       (p) =>
         p.barcode.toLowerCase() === q ||
+        (p.sku || "").toLowerCase().includes(q) ||
         positionLabel(p).toLowerCase().includes(q) ||
         p.barcode.toLowerCase().includes(q),
     )
@@ -631,14 +651,14 @@ function addLine(id, presetProduct) {
     act({ action: "line", id, product: productId, quantity: 1 }, open);
   }
   function update() {
-    const matches = catalogMatches(data.products, input.value);
+    const matches = catalogMatches(data.products.filter(p=>p.kind!=="service"), input.value);
     status.textContent = matches.length
       ? "Найдено позиций: " + matches.length
       : "Товар не найден. Проверьте код или создайте новую позицию.";
     results.innerHTML = matches
       .map((p) => {
         const existing = doc(id).lines.some((l) => l.product === p.id);
-        return `<button type="button" class="product-search-row" data-product="${p.id}" data-submit><span class="product-search-icon">${p.kind === "phone" ? "▯" : "▣"}</span><span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)} · ${p.kind === "phone" ? "Телефон" : "Аксессуар"}${existing ? " · Уже в приёмке" : ""}</small></span><span class="product-search-next">${p.kind === "phone" ? "К серийникам" : "Количество"} →</span></button>`;
+        return `<button type="button" class="product-search-row" data-product="${p.id}" data-submit><span class="product-search-icon">${p.kind === "phone" ? "▯" : "▣"}</span><span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)} · ${productType(p)}${existing ? " · Уже в приёмке" : ""}</small></span><span class="product-search-next">${p.kind === "phone" ? "К серийникам" : "Количество"} →</span></button>`;
       })
       .join("");
     results
@@ -654,8 +674,8 @@ function addLine(id, presetProduct) {
       input.focus();
       return;
     }
-    const exact = data.products.filter((p) => p.barcode.toLowerCase() === q);
-    const matches = exact.length ? exact : catalogMatches(data.products, q);
+    const exact = data.products.filter((p) => p.kind!=="service" && p.barcode.toLowerCase() === q);
+    const matches = exact.length ? exact : catalogMatches(data.products.filter(p=>p.kind!=="service"), q);
     if (matches.length === 1) {
       choose(matches[0].id);
       return;
@@ -677,7 +697,7 @@ function addLineClassic(id, presetProduct) {
     sale = d.type === "customer_return" ? doc(d.sale) : null,
     options = sale
       ? sale.lines.map((l) => ({ p: prod(l.product), saleLine: l.id }))
-      : data.products.map((p) => ({ p }));
+      : data.products.filter(p=>p.kind!=="service" || d.type==="sale").map((p) => ({ p }));
   show(
     `<h2>Добавить товар</h2><p>Выберите позицию из каталога. Для нового товара сначала создайте карточку.</p><div class="picker-action">${priv() ? button("＋ Создать новую позицию", `editProduct(undefined,'${id}')`) : ""}</div><form><label>Позиция<select name="product" required>${options
       .filter((x) => !d.lines.some((l) => l.product === x.p.id))
@@ -724,6 +744,8 @@ function lineUnits(d, l) {
   );
 }
 function editLine(id, lineId) {
+  const receipt=doc(id),receiptLine=receipt.lines.find(l=>l.id===lineId);
+  if(receipt.type==='receipt' && prod(receiptLine.product).kind==='phone')return receiptPriceDialog(id,lineId);
   const d = doc(id),
     l = d.lines.find((x) => x.id === lineId),
     p = prod(l.product),
@@ -746,14 +768,14 @@ function editLine(id, lineId) {
               .join("") || "<p>Доступных экземпляров нет.</p>"
           }</div>`
         : `<label>Количество<input name="quantity" type="number" min="1" step="1" required value="${l.quantity}"></label>`
-    }<div class="grid2">${priv() ? priceInput("buy", "Закупка за штуку, ₽", l.buy, true) : ""}${d.type === "sale" ? priceInput("sell", "Фактическая цена продажи, ₽", l.sell) : ""}</div><button class="primary full" data-submit type="submit">Сохранить строку</button></form>`,
+    }<div class="grid2">${priv() ? priceInput("buy", d.type === "receipt" ? "Фактическая закупка за штуку, ₽" : "Закупка за штуку, ₽", l.buy, d.type !== "receipt" || d.opening) : ""}${d.type === "sale" && !cashier() ? priceInput("sell", "Фактическая цена продажи, ₽", l.sell) : ""}</div><button class="primary full" data-submit type="submit">Сохранить строку</button></form>`,
     (f) => {
       try {
         const b = { action: "update_line", id, line: lineId };
         if (phone) b.serial_ids = f.getAll("ids");
         else b.quantity = Number(f.get("quantity"));
-        if (priv()) b.buy = price(f, "buy", true);
-        if (d.type === "sale") b.sell = price(f, "sell");
+        if (priv() && d.type === "receipt") b.buy = price(f, "buy", Boolean(d.opening));
+        if (d.type === "sale" && !cashier()) b.sell = price(f, "sell");
         act(b, () => {
           $("dialog").close();
         });
@@ -822,7 +844,7 @@ function scanReceipt(id, lineId) {
   let queue = [],
     running = false;
   show(
-    `<h2>${esc(positionLabel(p))}</h2><p>${d.opening ? "Начальные остатки" : "Приёмка"} №${d.number} · ${esc(data.shops[d.shop])}</p><form autocomplete="off"><label>Серийный номер<input name="serial" id="receipt-scan" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="Сканируйте серийник + Enter"></label><button class="primary full" type="submit">Добавить в приёмку +1</button></form><p class="hint">Каждый новый номер увеличивает количество в этой строке приёмки. Складской остаток изменится после проведения всего документа.</p><p id="scan-count" aria-live="polite">В позиции: ${l.quantity} шт.</p><div id="scan-log" role="status" aria-live="polite"></div><div id="scan-existing" class="tags"></div><div class="card-actions" style="margin-top:20px"><button id="scan-next" class="primary">Следующая позиция →</button><button id="scan-done" class="secondary">К документу</button></div>`,
+    `<h2>${esc(positionLabel(p))}</h2><p>${d.opening ? "Начальные остатки" : "Приёмка"} №${d.number} · ${esc(data.shops[d.shop])}</p><form autocomplete="off"><label>Серийный номер<input name="serial" id="receipt-scan" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="Сканируйте серийник + Enter"></label><button class="primary full" type="submit">Добавить в приёмку +1</button></form><p class="hint">Каждый новый номер увеличивает количество в этой строке приёмки. Складской остаток изменится после проведения всего документа.</p><p id="scan-count" aria-live="polite">В позиции: ${l.quantity} шт.</p><div id="scan-log" role="status" aria-live="polite"></div><div id="scan-existing" class="tags"></div><div class="card-actions" style="margin-top:20px"><button id="scan-next" class="primary">Следующая позиция →</button><button id="scan-price" class="secondary">Указать закупочную цену</button><button id="scan-done" class="secondary">К документу</button></div>`,
     (f) => {
       const value = String(f.get("serial")).trim();
       if (!value) return;
@@ -870,6 +892,7 @@ function scanReceipt(id, lineId) {
     );
   }
   existingTags();
+  $("scan-price").onclick=()=>{if(scanPending)return toast("Дождитесь сохранения");receiptPriceDialog(id,lineId,true);};
   next.onclick = () => {
     if (scanPending) return toast("Дождитесь сохранения");
     addLine(id);
@@ -996,7 +1019,7 @@ function editUser(id) {
       )
       .join(
         "",
-      )}</select></label><label>Магазин менеджера<select name="shop">${storeOptions(u.shop ?? 0, false)}</select></label><label class="check"><input name="active" type="checkbox" ${u.active ? "checked" : ""}>Доступ активен</label><p>Придумайте логин для входа. Пароль — от 6 символов. Менеджер работает только со своей точкой; закупочные цены и прибыль скрыты, касса доступна только своей точки.</p><button class="primary full" data-submit type="submit">Сохранить доступ</button></form>`,
+      )}</select></label><label>Магазин сотрудника<select name="shop">${storeOptions(u.shop ?? 0, false)}</select></label><label class="check"><input name="active" type="checkbox" ${u.active ? "checked" : ""}>Доступ активен</label><p>Придумайте логин для входа. Пароль — от 6 символов. Менеджер работает со складом и кассой своей точки. Кассир видит простую кассу, продажи и остатки; закупка и прибыль скрыты. Возвраты и изъятия выполняет руководитель.</p><button class="primary full" data-submit type="submit">Сохранить доступ</button></form>`,
     async (f) => {
       if (busy) return;
       busy = true;
@@ -1039,15 +1062,15 @@ function exportCSV() {
     [
       "Позиция",
       "Штрих-код",
-      "Магазин",
+      "Бренд", "Артикул", "Тип", "Цвет", "Память ГБ", "ОЗУ ГБ", "Магазин",
       "Количество",
-      ...(priv() ? ["Закупка за штуку"] : []),
+      ...(priv() ? ["Ориентировочная закупка"] : []),
       "Продажа за штуку",
     ],
     ...data.products.flatMap((p) =>
       data.shops.map((n, i) => [
         p.name,
-        p.barcode,
+        p.barcode, p.brand || "", p.sku || "", productType(p), p.color || "", p.storageGb || "", p.ramGb || "",
         n,
         p.quantities[i],
         ...(priv() ? [p.buy === null ? "?" : p.buy / 100] : []),
@@ -1122,7 +1145,7 @@ function incoming() {
   );
 }
 function docRow(d) {
-  return `<button class="doc-link" onclick="openDoc('${d.id}')"><div class="doc-main"><span class="doc-kind-icon">${{ receipt: "↓", transfer: "⇄", sale: "↗", customer_return: "↩", supplier_return: "↩", writeoff: "−" }[d.type]}</span><div><b>${d.opening ? "Начальные остатки" : types[d.type]} №${d.number}</b><span>${esc(data.shops[d.shop])}${d.to !== null ? " → " + esc(data.shops[d.to]) : ""} · ${d.lines.reduce((s, l) => s + l.quantity, 0)} шт.</span></div></div><div class="doc-right"><span class="status ${d.status}">${statuses[d.status]}</span><small>${fmt(d.created)}</small></div></button>`;
+  return `<button class="doc-link" onclick="openDoc('${d.id}')"><div class="doc-main"><span class="doc-kind-icon">${{ receipt: "↓", transfer: "⇄", sale: "↗", customer_return: "↩", supplier_return: "↩", writeoff: "−", inventory: "✓" }[d.type]}</span><div><b>${d.opening ? "Начальные остатки" : types[d.type]} №${d.number}</b><span>${esc(data.shops[d.shop])}${d.to !== null ? " → " + esc(data.shops[d.to]) : ""} · ${d.lines.reduce((s, l) => s + l.quantity, 0)} шт.</span></div></div><div class="doc-right"><span class="status ${d.status}">${statuses[d.status]}</span><small>${fmt(d.created)}</small></div></button>`;
 }
 let screenRequest = 0;
 async function home() {
@@ -1147,7 +1170,7 @@ async function home() {
       }),
       { revenue: 0, cash: 0, stock: 0, sales: 0 },
     );
-    root.innerHTML = `<div class="heading"><div><div class="eyebrow">${shop < 0 ? "ВСЕ МАГАЗИНЫ" : "СКЛАД И КАССА ТОЧКИ"}</div><h1>${esc(title)}</h1><p>${selectedDate ? "Показатели за выбранный день" : "Показатели за всё время"}. Остатки товара и наличных — текущие.</p></div></div>${periodPicker()}<div class="summary-strip"><div><span>На складе</span><b>${summary.stock} <small>шт.</small></b></div><div><span>Выручка после возвратов</span><b>${money(summary.revenue)}</b></div><div><span>Продажи ${selectedDate ? "за день" : "за всё время"}</span><b>${summary.sales} <small>документов</small></b></div><div><span>Наличные сейчас</span><b>${money(summary.cash)}</b></div></div>${shop < 0 ? `<div class="shop-grid">${report.shops.map((s) => `<button class="shop-card panel" aria-label="Открыть магазин ${s.shop + 1}" onclick="selectShop(${s.shop},'home')"><span class="eyebrow">МАГАЗИН ${s.shop + 1}</span><h2>${esc(s.name)}</h2><dl><div><dt>На складе</dt><dd>${s.inventoryUnits} шт.</dd></div><div><dt>Выручка</dt><dd>${money(s.netRevenue)}</dd></div><div><dt>Наличные сейчас</dt><dd>${money(s.cash)}</dd></div><div><dt>Продажи</dt><dd>${s.salesCount}</dd></div></dl><b>Открыть склад и кассу →</b></button>`).join("")}</div>` : `<div class="quick-actions"><button onclick="go('products')"><span class="quick-icon">▣</span><b>Склад магазина</b><small>Остатки и серийные номера</small></button><button onclick="go('finance')"><span class="quick-icon">₽</span><b>Касса магазина</b><small>Деньги и кассовые операции</small></button><button onclick="newDocument('transfer')"><span class="quick-icon">⇄</span><b>Переместить товар</b><small>Отправить в другой магазин</small></button></div>`}<div class="quick-actions">${[
+    root.innerHTML = `<div class="heading"><div><div class="eyebrow">${shop < 0 ? "ВСЕ МАГАЗИНЫ" : "СКЛАД И КАССА ТОЧКИ"}</div><h1>${esc(title)}</h1><p>Период: ${esc(reportPeriodLabel())}. Остатки товара и наличных — текущие.</p></div></div>${periodPicker()}<div class="summary-strip"><div><span>На складе</span><b>${summary.stock} <small>шт.</small></b></div><div><span>Выручка после возвратов</span><b>${money(summary.revenue)}</b></div><div><span>Продажи за период</span><b>${summary.sales} <small>документов</small></b></div><div><span>Наличные сейчас</span><b>${money(summary.cash)}</b></div></div>${shop < 0 ? `<div class="shop-grid">${report.shops.map((s) => `<button class="shop-card panel" aria-label="Открыть магазин ${s.shop + 1}" onclick="selectShop(${s.shop},'home')"><span class="eyebrow">МАГАЗИН ${s.shop + 1}</span><h2>${esc(s.name)}</h2><dl><div><dt>На складе</dt><dd>${s.inventoryUnits} шт.</dd></div><div><dt>Выручка</dt><dd>${money(s.netRevenue)}</dd></div><div><dt>Наличные сейчас</dt><dd>${money(s.cash)}</dd></div><div><dt>Продажи</dt><dd>${s.salesCount}</dd></div></dl><b>Открыть склад и кассу →</b></button>`).join("")}</div>` : `<div class="quick-actions"><button onclick="go('products')"><span class="quick-icon">▣</span><b>Склад магазина</b><small>Остатки и серийные номера</small></button><button onclick="go('finance')"><span class="quick-icon">₽</span><b>Касса магазина</b><small>Деньги и кассовые операции</small></button><button onclick="newDocument('transfer')"><span class="quick-icon">⇄</span><b>Переместить товар</b><small>Отправить в другой магазин</small></button></div>`}<div class="quick-actions">${[
       ["receipt", "↓", "Принять товар", "Добавить поступление в магазин"],
       ["transfer", "⇄", "Переместить", "Отправить товар в другой магазин"],
       ["sale", "↗", "Продать", "Выбрать товары и оформить продажу"],
@@ -1252,6 +1275,7 @@ async function adminHome() {
           `<button class="doc-link" onclick="editUser('${u.id}')"><div class="doc-main"><span class="person-icon">${esc(u.name[0])}</span><div><b>${esc(u.name)}</b><span>${roles[u.role]}${u.shop !== null ? " · " + esc(data.shops[u.shop]) : ""}</span></div></div><span class="status ${u.active ? "received" : "cancelled"}">${u.active ? "Активен" : "Отключён"}</span></button>`,
       )
       .join("")}</div>`;
+    root.insertAdjacentHTML('beforeend', `<section class="panel"><h2>Сохранность данных</h2><p>Полная копия содержит склад, документы, сотрудников и защищённые пароли. Храните её в безопасном месте.</p><a class="primary" href="/api/backup">Скачать полную копию</a><button class="secondary" onclick="restoreBackupDialog()">Восстановить из копии</button></section>`);
   } catch (e) {
     root.innerHTML = '<div class="error">' + esc(e.message) + "</div>";
   }
@@ -1277,7 +1301,8 @@ async function financeScreen() {
     )
       return;
     const shop = scopeShop();
-    root.innerHTML = `<div class="heading"><div><div class="eyebrow">ФИНАНСЫ И КАССА</div><h1>${shop < 0 ? "Деньги по точкам" : `Касса · Магазин ${shop + 1}`}</h1><p>Продажи и операции ${selectedDate ? "за выбранный день" : "за всё время"}. Текущая касса учитывает всю историю.</p></div><div class="card-actions">${button("＋ Кассовая операция", "cashDialog()", "primary")}${button("⇄ Перевести деньги", "cashTransferDialog()", "primary")}</div></div>${periodPicker()}${report.shops.map((s) => `<section class="panel finance-shop"><h2>${esc(s.name)}</h2><div class="summary-strip"><div><span>Выручка после возвратов</span><b>${money(s.netRevenue)}</b></div><div><span>Наличные сейчас</span><b>${money(s.cash)}</b></div><div><span>Наличные на начало ${selectedDate ? "дня" : "учёта"}</span><b>${money(s.cashOpening)}</b></div><div><span>Наличные на конец ${selectedDate ? "дня" : "периода"}</span><b>${money(s.cashClosing)}</b></div></div><div class="cash-details"><span>Наличные продажи: <b>${money(s.cashSales)}</b></span><span>Карта: <b>${money(s.cardSales)}</b></span><span>Возвраты: <b>${money(s.refunds)}</b></span><span>Расходы: <b>${money(s.expenses)}</b></span>${priv() ? `<span>Себестоимость: <b>${money(s.knownCost)}</b></span><span>Прибыль: <b>${s.profit === null ? "Не определена" : money(s.profit)}</b></span>` : ""}</div></section>`).join("")}<div class="section-head recent-head"><h2>Кассовые операции</h2></div><div class="panel">${report.entries.map((e) => `<div class="event"><div><b>${cashTypes[e.type]} · ${esc(data.shops[e.shop])}${e.type === "transfer" ? " → " + esc(data.shops[e.to]) : ""} · ${money(e.amount)}</b><p>${esc(e.reason)} · ${esc(e.actor)}</p></div><time>${fmt(e.at)}</time></div>`).join("") || '<div class="small-empty">Ручных операций за период нет. Продажи и возвраты учтены автоматически.</div>'}</div>`;
+    root.innerHTML = `<div class="heading"><div><div class="eyebrow">ФИНАНСЫ И КАССА</div><h1>${shop < 0 ? "Деньги по точкам" : `Касса · Магазин ${shop + 1}`}</h1><p>Продажи и операции за период: ${esc(reportPeriodLabel())}. Текущая касса учитывает всю историю.</p></div><div class="card-actions">${button(cashier()?"＋ Внести наличные":"＋ Кассовая операция", "cashDialog()", "primary")}${!cashier()?button("⇄ Перевести деньги", "cashTransferDialog()", "primary"):""}</div></div>${periodPicker()}${report.shops.map((s) => `<section class="panel finance-shop"><h2>${esc(s.name)}</h2><div class="summary-strip"><div><span>Выручка после возвратов</span><b>${money(s.netRevenue)}</b></div><div><span>Наличные сейчас</span><b>${money(s.cash)}</b></div><div><span>Наличные на начало периода</span><b>${money(s.cashOpening)}</b></div><div><span>Наличные на конец периода</span><b>${money(s.cashClosing)}</b></div></div><div class="cash-details"><span>Наличные продажи: <b>${money(s.cashSales)}</b></span><span>Карта: <b>${money(s.cardSales)}</b></span><span>Возвраты: <b>${money(s.refunds)}</b></span><span>Расходы: <b>${money(s.expenses)}</b></span>${priv() ? `<span>Себестоимость: <b>${money(s.knownCost)}</b></span><span>Прибыль: <b>${s.profit === null ? "Не определена" : money(s.profit)}</b></span>` : ""}</div></section>`).join("")}<div class="section-head recent-head"><h2>Кассовые операции</h2></div><div class="panel">${report.entries.map((e) => `<div class="event"><div><b>${cashTypes[e.type]} · ${esc(data.shops[e.shop])}${e.type === "transfer" ? " → " + esc(data.shops[e.to]) : ""} · ${money(e.amount)}</b><p>${esc(e.reason)} · ${esc(e.actor)}</p></div><time>${fmt(e.at)}</time></div>`).join("") || '<div class="small-empty">Ручных операций за период нет. Продажи и возвраты учтены автоматически.</div>'}</div>`;
+    if(report.topProducts?.length)root.insertAdjacentHTML('beforeend',`<section class="panel report-products"><h2>Товары и услуги за период</h2><div class="table-wrap"><table><thead><tr><th>Позиция</th><th>Продано, шт.</th><th>Выручка после возвратов</th></tr></thead><tbody>${report.topProducts.map(p=>`<tr><td>${esc(p.name)}<small>${p.kind==='service'?'Услуга':'Товар'}</small></td><td>${p.quantity}</td><td>${money(p.netRevenue)}</td></tr>`).join('')}</tbody></table></div></section>`);
   } catch (error) {
     if (root === $("content"))
       root.innerHTML = '<div class="error">' + esc(error.message) + "</div>";
@@ -1295,7 +1320,7 @@ function cashDialog() {
     `<h2>Кассовая операция</h2><form><label>Магазин<select name="shop">${storeOptions(scopeShop() >= 0 ? scopeShop() : 0)}</select></label><label>Тип<select name="type">${Object.entries(
       cashTypes,
     )
-      .filter(([k]) => k !== "transfer" && (priv() || k !== "opening"))
+      .filter(([k]) => cashier() ? k === "deposit" : k !== "transfer" && (priv() || k !== "opening"))
       .map(([k, v]) => `<option value="${k}">${v}</option>`)
       .join(
         "",
@@ -1343,3 +1368,155 @@ async function saveCash(body) {
       .forEach((b) => (b.disabled = false));
   }
 }
+
+function restoreBackupDialog() {
+ show(`<h2>Восстановление базы</h2><p>Все текущие данные будут заменены данными копии. Перед заменой сервер сохранит текущую базу. Все сотрудники выйдут из аккаунтов.</p><form><label>Полная копия SQLite (до 16 МБ)<input type="file" name="backup" accept=".sqlite,.sqlite3,.db" required></label><button type="submit" class="primary" data-submit>Проверить копию</button></form>`,async(values,form)=>{
+  const file=form.elements.backup.files[0];
+  if(!file || file.size>16*1024*1024)return toast('Выберите копию до 16 МБ');
+  const button=form.querySelector('button');button.disabled=true;
+  try {
+   const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
+   const result=await api('/api/backup/preview',{file:encoded});
+   show(`<h2>Копия проверена</h2><p>Товаров: ${result.counts.products}. Экземпляров: ${result.counts.units}. Документов: ${result.counts.documents}. Сотрудников: ${result.counts.staff}.</p><p>После восстановления используйте логин и пароль, сохранённые в этой копии.</p><form><label>Ваш текущий пароль администратора<input type="password" name="password" autocomplete="current-password" required></label><label>Введите ВОССТАНОВИТЬ<input name="confirmation" required></label><button type="submit" class="primary" data-submit>Заменить базу данными копии</button></form>`,async(values,form)=>{
+    const button=form.querySelector('button');button.disabled=true;
+    try {await api('/api/backup/restore',{id:result.id,password:values.get('password'),confirm:values.get('confirmation')});location.reload();}
+    catch(error){toast(error.message);button.disabled=false;}
+   });
+  }catch(error){toast(error.message);button.disabled=false;}
+ });
+}
+
+function receiptPriceDialog(id,lineId,resumeScan=false) {
+ const d=doc(id),line=d.lines.find(l=>l.id===lineId);
+ show(`<h2>Фактическая закупочная цена</h2><p>${esc(line.name)} · ${line.quantity} шт.</p><form>${priceInput('buy','Цена за единицу в этой приёмке, ₽',line.buy,Boolean(d.opening))}<p class="hint">${d.opening?'Для прежних остатков можно оставить «?» — прибыль будет неопределённой.':'Введите фактическую цену. Нулевая стоимость допустима, неизвестная — только в начальных остатках.'}</p><button type="submit" class="primary full" data-submit>Сохранить цену</button></form>`,f=>{
+  try {act({action:'update_line',id,line:lineId,buy:price(f,'buy',Boolean(d.opening))},()=>{if(resumeScan)scanReceipt(id,lineId);else $('dialog').close();});}catch(error){toast(error.message);}
+ });
+}
+async function serialHistory(id) {
+ const item=unit(id);if(!item)return toast('Экземпляр недоступен');
+ show('<h2>История экземпляра</h2><p id="serial-history-loading">Загружаем движения…</p>');
+ const loading=$('serial-history-loading');
+ try {
+  const history=await api('/api/history?serial='+encodeURIComponent(item.serial));
+  if(!document.contains(loading)||!$('dialog').open)return;
+  const current=history.unit;
+  show(`<h2>История экземпляра</h2><p class="codes">${esc(current.serial)}</p><p>${esc(positionLabel(prod(current.product)))} · ${unitStatuses[current.status]}</p>${history.events.map(d=>`<div class="event"><div><b>${types[d.type]} №${d.number}</b><p>${esc(data.shops[d.shop])}${d.to!==null?' → '+esc(data.shops[d.to]):''} · ${statuses[d.status]} · ${esc(d.actor)}</p></div><time>${fmt(d.created)}</time></div>`).join('')||'<p>Документов по этому экземпляру нет.</p>'}<p class="hint">Отображаются документы, доступные вашей роли.</p>`);
+ }catch(error){if(document.contains(loading))loading.textContent=error.message;}
+}
+let posDraftId=null,posQuery='',posPayment='cash';
+function posDraft() {
+ let draft=doc(posDraftId);
+ if(!draft || draft.status!=='draft' || draft.type!=='sale' || draft.shop!==scopeShop() || draft.actor_id!==session.user.id)draft=data.documents.filter(d=>d.type==='sale'&&d.status==='draft'&&d.shop===scopeShop()&&d.actor_id===session.user.id).at(-1);
+ posDraftId=draft?.id||null;return draft;
+}
+function posScreen() {
+ const draft=posDraft(),lines=draft?.lines||[],sum=lines.reduce((n,l)=>n+l.quantity*l.sell,0);
+ if(draft)posPayment=draft.payment;
+ const services=data.products.filter(p=>p.kind==='service');
+ $('content').innerHTML=`<div class="heading"><div><div class="eyebrow">РАБОЧЕЕ МЕСТО КАССИРА</div><h1>Касса · ${esc(data.shops[scopeShop()])}</h1><p>Сканируйте серийник телефона или штрихкод товара. Для услуги нажмите кнопку.</p></div><button class="secondary" onclick="go('finance')">Отчёт и наличные</button></div><div class="pos-grid"><section class="panel pos-pick"><form id="pos-search-form"><label>Серийный номер, штрихкод или название<input id="pos-search" value="${esc(posQuery)}" autocomplete="off" placeholder="Сканируйте код + Enter"></label><button class="primary" data-submit>Добавить / найти</button></form>${services.length?`<h3>Услуги</h3><div class="service-shortcuts">${services.map(p=>`<button class="secondary" onclick="posAddProduct('${p.id}')">${esc(positionLabel(p))}<b>${money(p.sell)}</b></button>`).join('')}</div>`:''}<div id="pos-results"></div></section><section class="panel pos-cart"><div class="section-head"><h2>Продажа ${draft?'№'+draft.number:''}</h2><span class="section-number">${lines.reduce((n,l)=>n+l.quantity,0)} поз.</span></div>${lines.map(l=>`<div class="pos-line"><div><b>${esc(l.name)}</b><small>${l.quantity} × ${money(l.sell)}${l.serial_ids.length?' · '+l.serial_ids.map(id=>esc(unit(id)?.serial||'')).join(', '):''}</small></div><strong>${money(l.quantity*l.sell)}</strong><button class="export" aria-label="Убрать ${esc(l.name)}" onclick="posRemove('${l.id}')">×</button></div>`).join('')||'<div class="quiet-empty"><b>Корзина пуста</b><p>Добавьте товар или услугу слева.</p></div>'}<div class="sale-total">К оплате <b>${money(sum)}</b></div><label>Способ оплаты<select id="pos-payment" onchange="posPayment=this.value;posChange()"><option value="cash" ${posPayment==='cash'?'selected':''}>Наличные</option><option value="card" ${posPayment==='card'?'selected':''}>Карта / безналичные</option></select></label><div id="pos-tender-wrap"><label>Получено наличными, ₽<input id="pos-tender" inputmode="decimal" placeholder="Сумма от покупателя" oninput="posChange()"></label><p id="pos-change" aria-live="polite"></p></div><button id="pos-checkout" class="primary full" data-submit ${!lines.length?'disabled':''} onclick="posCheckout()">Завершить продажу</button>${draft?`<button class="export full" onclick="posCancel()">Отменить эту продажу</button><p class="hint">Черновик сохранён. Остатки изменятся после завершения продажи.</p>`:''}</section></div>`;
+ const input=$('pos-search');input.oninput=()=>{posQuery=input.value;posResults();};
+ $('pos-search-form').onsubmit=e=>{e.preventDefault();posScan(input.value);};
+ posResults();posChange();
+}
+function posResults() {
+ const rows=catalogMatches(data.products,posQuery).filter(p=>p.kind==='service'||p.quantities[scopeShop()]>0);
+ $('pos-results').innerHTML=`<div class="section-head"><h3>${posQuery?'Результаты поиска':'На этой точке'}</h3><span>${rows.length}</span></div><div class="pos-product-list">${rows.slice(0,40).map(p=>`<button class="product-search-row" onclick="posAddProduct('${p.id}')"><span><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)} · ${p.kind==='service'?'Услуга':p.quantities[scopeShop()]+' шт.'}</small></span><strong>${money(p.sell)}</strong></button>`).join('')||'<p class="hint">Нет доступных позиций. Наличие других магазинов — во вкладке «Другие точки».</p>'}</div>`;
+}
+async function posMutate(body) {const r=await api('/api/action',body);data=r.state;return r.result;}
+async function ensurePosDraft() {
+ let d=posDraft();if(!d){posDraftId=await posMutate({action:'create',type:'sale',shop:scopeShop(),payment:posPayment});d=doc(posDraftId);}return d;
+}
+async function posScan(value) {
+ if(busy)return;const q=String(value).trim();if(!q)return;
+ const serial=data.units.find(u=>u.serial.toLowerCase()===q.toLowerCase()&&u.shop===scopeShop()&&u.status==='available');
+ if(serial)return posAddSerial(serial.id);
+ const exact=data.products.find(p=>p.barcode.toLowerCase()===q.toLowerCase());
+ if(exact)return posAddProduct(exact.id);
+ posQuery=q;posResults();toast('Выберите позицию в результатах поиска');
+}
+async function posAddSerial(unitId) {
+ if(busy)return;busy=true;
+ try {const d=await ensurePosDraft();await posMutate({action:'serial_add',id:d.id,serial:unit(unitId).serial});posQuery='';posScreen();$('pos-search').focus();}
+ catch(error){toast(error.message);}finally{busy=false;}
+}
+async function posAddProduct(productId) {
+ if(busy)return;const p=prod(productId);if(!p)return;
+ if(p.kind==='phone') {
+  const selected=new Set((posDraft()?.lines||[]).flatMap(l=>l.serial_ids));
+  const units=data.units.filter(u=>u.product===productId&&u.shop===scopeShop()&&u.status==='available'&&!selected.has(u.id));
+  if(!units.length)return toast('Нет свободных экземпляров с серийным номером');
+  show(`<h2>Выберите экземпляр</h2><p>${esc(positionLabel(p))}</p><div class="serial-list">${units.map(u=>`<button class="product-search-row" onclick="$('dialog').close();posAddSerial('${u.id}')"><code>${esc(u.serial)}</code><span>Добавить →</span></button>`).join('')}</div>`);return;
+ }
+ busy=true;
+ try {
+  const d=await ensurePosDraft(),line=d.lines.find(l=>l.product===productId);
+  if(line)await posMutate({action:'update_line',id:d.id,line:line.id,quantity:line.quantity+1});
+  else await posMutate({action:'line',id:d.id,product:productId,quantity:1});
+  posQuery='';posScreen();$('pos-search').focus();
+ }catch(error){toast(error.message);}finally{busy=false;}
+}
+async function posRemove(lineId) {
+ if(busy)return;busy=true;try{await posMutate({action:'remove_line',id:posDraftId,line:lineId});posScreen();}catch(error){toast(error.message);}finally{busy=false;}
+}
+function posChange() {
+ if(!$('pos-tender-wrap'))return;
+ $('pos-tender-wrap').hidden=posPayment!=='cash';
+ const sum=(posDraft()?.lines||[]).reduce((n,l)=>n+l.quantity*l.sell,0),raw=$('pos-tender').value.trim().replace(',','.');
+ const tender=/^\d+(?:\.\d{1,2})?$/.test(raw)?Math.round(Number(raw)*100):null;
+ $('pos-change').textContent=tender===null?'Введите сумму, чтобы рассчитать сдачу':tender<sum?'Не хватает '+money(sum-tender):'Сдача: '+money(tender-sum);
+}
+async function posCheckout() {
+ if(busy)return;const d=posDraft();if(!d?.lines.length)return;
+ const sum=d.lines.reduce((n,l)=>n+l.quantity*l.sell,0);
+ if(posPayment==='cash') {
+  const raw=$('pos-tender').value.trim().replace(',','.');
+  if(!/^\d+(?:\.\d{1,2})?$/.test(raw)||Math.round(Number(raw)*100)<sum)return toast('Укажите полученную сумму не меньше суммы продажи');
+ }
+ busy=true;$('pos-checkout').disabled=true;
+ try {if(d.payment!==posPayment)await posMutate({action:'payment',id:d.id,payment:posPayment});await posMutate({action:'post',id:d.id});posDraftId=null;posQuery='';posScreen();toast('Продажа завершена · '+money(sum));}
+ catch(error){toast(error.message);if($('pos-checkout'))$('pos-checkout').disabled=false;}finally{busy=false;}
+}
+async function posCancel() {
+ if(busy||!confirm('Отменить эту продажу?'))return;busy=true;
+ try{await posMutate({action:'cancel',id:posDraftId});posDraftId=null;posScreen();}catch(error){toast(error.message);}finally{busy=false;}
+}
+
+function inventoryScreen() {
+ if(!priv())return go('home');
+ const d=currentDoc&&doc(currentDoc);
+ if(d?.type==='inventory') {
+  const editable=d.status==='draft';
+  $('content').innerHTML=`<div class="heading"><div><button class="export" onclick="currentDoc=null;inventoryScreen()">← Инвентаризации</button><h1>Инвентаризация №${d.number}</h1><p>${esc(data.shops[d.shop])} · ${esc(d.reason)} · ${statuses[d.status]}</p></div>${editable?button('Завершить инвентаризацию',`postInventory('${d.id}')`,'primary')+button('Отменить пересчёт',`cancelDoc('${d.id}')`):''}</div><div class="notice">Сначала пересчитайте позиции. У телефонов отмечайте реально найденные серийники. Если склад изменился после начала пересчёта, отмените черновик и начните новую инвентаризацию. Неизвестный серийник оформляется обычной приёмкой.</div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Позиция</th><th>По учёту</th><th>Факт</th><th>Расхождение</th><th></th></tr></thead><tbody>${data.products.filter(p=>p.kind!=='service').map(p=>{const line=d.lines.find(l=>l.product===p.id);return `<tr><td><b>${esc(positionLabel(p))}</b><small>${esc(p.barcode)}</small></td><td>${line?.expected??p.quantities[d.shop]}</td><td>${line?line.quantity:'Не считали'}</td><td>${line?((line.variance>0?'+':'')+line.variance):'—'}</td><td>${editable?button(line?'Пересчитать':'Указать факт',`inventoryCountDialog('${d.id}','${p.id}')`):''}</td></tr>`;}).join('')}</tbody></table></div></section>${d.correctedDocuments?.length?`<section class="panel"><h2>Документы корректировки</h2>${d.correctedDocuments.map(id=>{const linked=doc(id);return linked?docRow(linked):'';}).join('')}</section>`:''}`;
+  return;
+ }
+ const inventories=data.documents.filter(d=>d.type==='inventory'&&inShop(d)).slice().reverse();
+ $('content').innerHTML=`<div class="heading"><div><div class="eyebrow">ПРОВЕРКА ОСТАТКОВ</div><h1>Инвентаризация</h1><p>Сравните фактическое наличие с учётом. Расхождения оформляются связанными документами.</p></div>${button('＋ Начать пересчёт','newInventory()','primary')}</div><section class="panel">${inventories.map(docRow).join('')||'<div class="quiet-empty"><b>Инвентаризаций пока нет</b><p>Начните пересчёт одной точки.</p></div>'}</section>`;
+}
+function newInventory() {
+ show(`<h2>Новая инвентаризация</h2><form><label>Магазин<select name="shop">${storeOptions(scopeShop()>=0?scopeShop():0)}</select></label><label>Причина / комментарий<textarea name="reason" required maxlength="1000" placeholder="Плановая сверка остатков"></textarea></label><button type="submit" class="primary full" data-submit>Начать пересчёт</button></form>`,f=>act({action:'create',type:'inventory',shop:Number(f.get('shop')),reason:f.get('reason')},id=>{$('dialog').close();currentDoc=id;tab='inventory';render();}));
+}
+function inventoryCountDialog(id,productId) {
+ const d=doc(id),p=prod(productId),line=d.lines.find(l=>l.product===productId),units=data.units.filter(u=>u.product===productId&&u.shop===d.shop&&u.status==='available');
+ show(`<h2>Фактическое наличие</h2><p>${esc(positionLabel(p))} · ${esc(data.shops[d.shop])}</p><form>${p.kind==='phone'?`<p>Отметьте найденные экземпляры. В учёте сейчас: ${units.length} с номерами.</p><div class="serial-choices">${units.map(u=>`<label><input type="checkbox" name="serial_ids" value="${u.id}" ${(line?.serial_ids||[]).includes(u.id)?'checked':''}>${esc(u.serial)}</label>`).join('')||'<p>Доступных серийников нет. Новые экземпляры добавляйте через приёмку.</p>'}</div>`:`<label>Насчитали, шт.<input name="counted" type="number" min="0" step="1" required value="${line?.quantity??''}"></label><p class="hint">Излишек будет отражён с неизвестной себестоимостью. Не подставляйте справочную цену вместо фактической закупки.</p>`}<button type="submit" class="primary full" data-submit>Сохранить пересчёт</button></form>`,f=>act({action:'inventory_count',id,product:productId,...(p.kind==='phone'?{serial_ids:f.getAll('serial_ids')}:{counted:Number(f.get('counted'))})},()=>{$('dialog').close();inventoryScreen();}));
+}
+function postInventory(id) {
+ const d=doc(id);
+ if(!d.lines.length)return toast('Сначала пересчитайте хотя бы одну позицию');
+ if(confirm('Завершить пересчёт? Расхождения будут оформлены отдельными документами, проведённая инвентаризация не редактируется.'))act({action:'post',id},()=>inventoryScreen());
+}
+function catalogImportDialog() {
+ show(`<h2>Импорт каталога CSV</h2><p>Добавляются новые карточки товаров и услуг. Остатки, документы и касса не заменяются. Совпадающие штрихкоды или артикулы блокируют импорт.</p><button class="export" type="button" onclick="downloadCatalogTemplate()">↓ Скачать шаблон</button><form><label>Файл CSV<input type="file" name="file" accept=".csv,text/csv" required></label><button type="submit" class="primary full" data-submit>Проверить и показать</button></form>`,async(f,form)=>{
+  const file=form.elements.file.files[0];if(!file||file.size>2*1024*1024)return toast('Выберите CSV до 2 МБ');
+  const button=form.querySelector('button');button.disabled=true;
+  try {const csv=await file.text(),preview=await api('/api/catalog/import',{csv,apply:false});
+   show(`<h2>Проверка каталога</h2><p>Новых позиций: ${preview.rows.length}. Ошибок: ${preview.errors.length}. Совпадений: ${preview.duplicates.length}.</p>${[...preview.errors,...preview.duplicates].map(e=>`<p class="error">Строка ${e.row}: ${esc(e.message)}</p>`).join('')}<div class="table-wrap"><table><thead><tr><th>Наименование</th><th>Штрихкод</th><th>Тип</th><th>Продажа</th></tr></thead><tbody>${preview.rows.slice(0,100).map(row=>`<tr><td>${esc([row.product.brand,row.product.name].filter(Boolean).join(' '))}</td><td>${esc(row.product.barcode)}</td><td>${productType(row.product)}</td><td>${money(row.product.sell)}</td></tr>`).join('')}</tbody></table></div>${preview.rows.length>100?'<p>Показаны первые 100 строк.</p>':''}${preview.valid?'<form><p>Импорт создаст карточки. Товар появится на складе только после приёмки.</p><button type="submit" class="primary full" data-submit>Добавить проверенные позиции</button></form>':'<p>Исправьте ошибки в файле и загрузите его снова.</p>'}`,preview.valid?async(f,form)=>{const b=form.querySelector('button');b.disabled=true;try{const result=await api('/api/catalog/import',{csv,apply:true});$('dialog').close();await refresh();toast('Добавлено позиций: '+(result.result?.created??preview.rows.length));}catch(error){toast(error.message);b.disabled=false;}}:undefined);
+  }catch(error){toast(error.message);button.disabled=false;}
+ });
+}
+function downloadCSVFile(name,rows) {
+ const csv='\uFEFF'+rows.map(row=>row.map(value=>{let text=String(value??'');if(/^[=+@\-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(';')).join('\r\n');
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+const catalogHeaders=['brand','name','sku','barcode','kind','color','storageGb','ramGb','sell','buy'];
+function downloadCatalogTemplate(){downloadCSVFile('АлиДжон-шаблон-каталога.csv',[catalogHeaders,['Samsung','Galaxy A55','A55-256-BLACK','880000000001','phone','Чёрный',256,16,39990,'']]);}
+function exportCatalogCSV(){downloadCSVFile('АлиДжон-каталог.csv',[catalogHeaders,...data.products.map(p=>[p.brand,p.name,p.sku,p.barcode,p.kind,p.color,p.storageGb,p.ramGb,p.sell/100,p.buy===null?'':p.buy/100])]);}

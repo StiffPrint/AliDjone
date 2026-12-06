@@ -124,7 +124,7 @@ test("daily report uses Moscow midnight, separates card/cash, and computes histo
     },
   });
   const receipt = run({ action: "create", type: "receipt", shop: 0 });
-  run({ action: "line", id: receipt, product, quantity: 3 });
+  run({ action: "line", id: receipt, product, quantity: 3, buy: 100 });
   run({ action: "post", id: receipt });
   const sell = (payment, at) => {
     const id = run({ action: "create", type: "sale", shop: 0, payment });

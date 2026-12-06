@@ -39,13 +39,14 @@ function fixture() {
     quantity = 1,
     buy = undefined,
   ) => {
-    const id = run({ action: "create", type: "receipt", shop });
+    const actualBuy = buy === undefined ? state.products.find(p=>p.id===product).buy : buy;
+    const id = run({ action: "create", type: "receipt", shop, opening: actualBuy === null });
     run({
       action: "line",
       id,
       product,
       quantity,
-      ...(buy === undefined ? {} : { buy }),
+      buy: actualBuy,
     });
     const line = state.documents.at(-1).lines[0].id;
     for (const serial of serials) run({ action: "scan", id, line, serial });
@@ -451,7 +452,7 @@ test("HTTP auth, CSRF, idempotency, serial sales, concurrent posts, finance, exp
       })
     ).result;
     const id = first.data.result;
-    await action({ action: "line", id, product });
+    await action({ action: "line", id, product, buy: 10000 });
     const line = store.read().documents.find((d) => d.id === id).lines[0].id;
     await action({ action: "scan", id, line, serial: "HTTP-SERIAL" });
     await action({ action: "post", id });
