@@ -23,6 +23,7 @@ let session = null,
   users = [],
   busy = false,
   scanPending = 0;
+let laboratoryMode = false;
 let selectedShop = -1;
 let selectedFrom = "", selectedTo = "";
 const cashier = () => session?.user?.role === "cashier";
@@ -200,6 +201,12 @@ function show(html, onSubmit) {
         toast(error.message);
       }
     };
+  if(typeof workshopLanguage==='function'&&technician()){
+    const locale=workshopLanguage();
+    $("dialog").lang=locale;
+    $("dialog").dir=locale==='ps'?'rtl':'ltr';
+    $("close-dialog").setAttribute('aria-label',workshopText('Закрыть'));
+  }
   $("dialog").showModal();
   // The dialog is already mounted. A delayed focus can steal typing from another
   // field or from the next dialog opened by a fast operation.
@@ -350,8 +357,8 @@ function render() {
  }).join('');
  const scopeLabel=scopeShop()<0?'Все магазины':data.shops[scopeShop()],isPos=tab==='pos'||(tab==='home'&&cashier()),isDashboard=tab==='home'&&!cashier();
  const shopOptions=data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('');
- const posHeader=isPos?`<div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><h1>Касса · ${esc(scopeLabel)}</h1></div>${priv()?`<label class="pos-shop-switch">Точка<select id="shop-scope" onchange="selectShop(Number(this.value))">${shopOptions}</select></label>`:''}`:'';
- $('app').innerHTML=`<div class="shell lab-shell ${isPos?'pos-shell':''} ${isDashboard?'dashboard-shell':''}"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div>${isPos?'<div id="transfer-notification-sidebar" class="sidebar-transfer-notification"></div>':''}<div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${stockProducts().reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header class="workspace-header">${isPos?posHeader:`<div class="workspace-breadcrumb"><span class="lab-tag">LAB</span><span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div>`}<div class="header-actions"><span id="transfer-notification-bell"></span>${isPos?`<button type="button" class="pos-sections-control secondary" onclick="workspaceLauncher()" aria-label="Разделы">☰</button><button type="button" class="secondary pos-report-link" onclick="go('finance')">Отчёт и наличные</button>`:''}<button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header><div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div><div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div>${isPos||isDashboard?'':`<div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div>`}<div id="transfer-notification-banner"></div><section class="content" id="content"></section></main></div>`;
+ const posHeader=isPos?`<div class="workspace-breadcrumb">${laboratoryMode?'<span class="lab-tag">LAB</span>':''}<h1>Касса · ${esc(scopeLabel)}</h1></div>${priv()?`<label class="pos-shop-switch">Точка<select id="shop-scope" onchange="selectShop(Number(this.value))">${shopOptions}</select></label>`:''}`:'';
+ $('app').innerHTML=`<div class="shell lab-shell ${isPos?'pos-shell':''} ${isDashboard?'dashboard-shell':''}"><aside><div class="brand"><span class="brand-icon">А</span><div>АлиДжон<span>CONTROL ROOM</span></div></div><div class="workspace-caption"><i></i> Единое рабочее пространство</div>${isPos?'<div id="transfer-notification-sidebar" class="sidebar-transfer-notification"></div>':''}<div class="nav-scroll">${navigation}<div class="navlabel locations">Быстро к точке</div>${data.shops.map((name,index)=>canStore(index)?`<button class="nav store-nav ${scopeShop()===index?'selected-store':''}" onclick="selectShop(${index},'home')"><span class="store-number">0${index+1}</span><span class="nav-text">${esc(name)}</span><span class="store-stock">${stockProducts().reduce((n,p)=>n+p.quantities[index],0)}</span></button>`:'').join('')}</div><div class="aside-bottom"><span class="user-avatar">${esc(session.user.name[0])}</span><div class="user-identity"><div class="user-name">${esc(session.user.name)}</div><small>${roles[session.user.role]}</small></div><button class="user-settings" onclick="accountMenu()" aria-label="Настройки аккаунта">⋯</button><button class="user-settings user-logout" onclick="logout()" aria-label="Выйти из аккаунта" title="Выйти из аккаунта">⤴</button></div></aside><main><header class="workspace-header">${isPos?posHeader:`<div class="workspace-breadcrumb">${laboratoryMode?'<span class="lab-tag">LAB</span>':''}<span>АлиДжон <span class="breadcrumb-divider">/</span> <b>${nav.find(item=>item[0]===active)?.[2]||'Документ'}</b></span></div>`}<div class="header-actions"><span id="transfer-notification-bell"></span>${isPos?`<button type="button" class="pos-sections-control secondary" onclick="workspaceLauncher()" aria-label="Разделы">☰</button><button type="button" class="secondary pos-report-link" onclick="go('finance')">Отчёт и наличные</button>`:''}<button class="command-trigger" onclick="workspaceLauncher()"><span>⌕</span> Найти или сделать <kbd>⌘ K</kbd></button><button class="refresh-control" onclick="refresh()" aria-label="Обновить данные">↻</button></div></header>${laboratoryMode?'<div class="lab-notice"><span><i></i> Лаборатория · тестовые данные</span><small>Можно пробовать. Рабочий сайт и его база отдельно.</small></div>':''}<div class="mobile-nav">${nav.map(([value,_,name])=>button(name,`go('${value}')`,active===value?'primary':'secondary')).join('')}<button class="secondary" onclick="workspaceLauncher()">Быстрое действие</button><button class="secondary" onclick="accountMenu()">Аккаунт</button></div>${isPos||isDashboard?'':`<div class="shop-scope"><div class="scope-context"><span>Область работы</span><b>${esc(scopeLabel)}</b></div><label>Магазин<select id="shop-scope" onchange="selectShop(Number(this.value))">${priv()?`<option value="-1" ${scopeShop()<0?'selected':''}>Все магазины</option>`:''}${data.shops.map((name,index)=>canStore(index)?`<option value="${index}" ${scopeShop()===index?'selected':''}>Магазин ${index+1} · ${esc(name)}</option>`:'').join('')}</select></label><span class="scope-date">${new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',weekday:'short'}).format(new Date())}</span></div>`}<div id="transfer-notification-banner"></div><section class="content" id="content"></section></main></div>`;
  if(tab==='home')cashier()?posScreen():home();
  else if(tab==='pos')posScreen();
  else if(tab==='repairs')typeof repairsScreen==='function'?repairsScreen():$('content').innerHTML='<div class="panel small-empty">Модуль ремонта подключается…</div>';
@@ -370,7 +377,7 @@ function render() {
  if(typeof transferNotificationsMount === "function")transferNotificationsMount();
 }
 function accountMenu() {
- show(`<h2>Ваше рабочее место</h2><p>${esc(session.user.name)} · ${roles[session.user.role]}</p><div class="account-actions"><button class="secondary" onclick="$('dialog').close();changePassword()">Изменить пароль</button><button class="primary" onclick="$('dialog').close();logout()">Выйти из аккаунта</button></div>`);
+ show(`<h2>Ваше рабочее место</h2><p><bdi>${esc(session.user.name)}</bdi> · ${roles[session.user.role]}</p><div class="account-actions"><button class="secondary" onclick="$('dialog').close();changePassword()">Изменить пароль</button><button class="primary" onclick="$('dialog').close();logout()">Выйти из аккаунта</button></div>`);
 }
 function workspaceLauncher() {
  if(!session?.user)return;
@@ -1165,6 +1172,7 @@ function exportCSV() {
 (async () => {
   try {
     session = await api("/api/session");
+    laboratoryMode = session.laboratory === true;
     if (session.user) {
       data = await api("/api/state");
       render();

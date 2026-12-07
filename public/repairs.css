@@ -14,3 +14,31 @@
 .repairs-intake-actions{display:flex;align-items:center;gap:12px;padding-top:8px}
 .repairs-intake-actions button{min-height:48px;padding:12px 18px;font-size:16px}
 .repairs-intake-actions .primary{flex:1}
+
+.workshop-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-inline-start: auto; }
+.workshop-language { margin: 0; }
+.workshop-language select { width: auto; min-height: 38px; }
+.workshop-shell[dir="rtl"] .repairs-board,
+.workshop-shell[dir="rtl"] .repairs-table-panel,
+.workshop-shell[dir="rtl"] .repairs-action-panel { text-align: start; }
+.workshop-shell[dir="rtl"] .repairs-steps li,
+.workshop-shell[dir="rtl"] .repairs-card,
+.workshop-shell[dir="rtl"] table th,
+.workshop-shell[dir="rtl"] table td { text-align: start; }
+.workshop-shell[dir="rtl"] .repair-route-points i { transform: scaleX(-1); }
+.workshop-shell[dir="rtl"] .repairs-created,
+.workshop-shell[dir="rtl"] .repairs-history time { unicode-bidi: isolate; }
+#dialog[dir="rtl"] .close { right: auto; inset-inline-end: 14px; }
+.repair-comments h2 { margin: 0 0 .75rem; }
+.repair-comment-list { display: grid; gap: .6rem; }
+.repair-comment-list article { padding: .8rem 0; border-bottom: 1px solid var(--border, #b8bbc155); min-width: 0; }
+.repair-comment-list article header { display: flex; justify-content: space-between; gap: .6rem; padding: 0; background: transparent; position: static; height: auto; min-height: 0; border: 0; }
+.repair-comment-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.repair-comment-list details { margin-top: .5rem; }
+.repair-comment-form { display: grid; gap: .7rem; margin-top: .8rem; }
+.repair-comment-form > div { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; }
+.repair-comment-form textarea { width: 100%; }
+@media (max-width: 640px) {
+ .workshop-header-actions { gap: .35rem; }
+ .workshop-header-actions button, .workshop-language select { font-size: .82rem; padding: .35rem .5rem; }
+}

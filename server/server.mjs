@@ -23,7 +23,8 @@ import {
 import { recoverAdmin, recoveryStatus } from "./recovery.mjs";
 import { previewCatalogCSV, importCatalogCSV } from "../lib/catalog-csv.mjs";
 import { salesAnalytics } from "../lib/sales-analytics.mjs";
-import { repairAction, repairView } from "../lib/repairs.mjs";
+import { translateWorkshopComment } from "./workshop-translation.mjs";
+import { repairAction, repairView, repairCommentForTranslation, saveRepairCommentTranslation } from "../lib/repairs.mjs";
 import { transferNotifications } from "../lib/transfer-notifications.mjs";
 import { finance, cashChange } from "../lib/finance.mjs";
 import { resolveStorageConfig } from "./storage-config.mjs";
@@ -45,6 +46,7 @@ export async function createApp(options = {}) {
     options.origin || process.env.PUBLIC_ORIGIN || "http://127.0.0.1:5180";
   const secure = new URL(origin).protocol === "https:";
   const storage = resolveStorageConfig({...options,production:options.production===true||secure},{root});
+  const laboratory = options.laboratory === true && !storage.production;
   if(storage.production && realpathSync(storage.database)!=='/var/lib/alidjone/warehouse.sqlite')throw Error('Production использует только /var/lib/alidjone/warehouse.sqlite; обновление базы не выполнялось');
   const store = new Store(storage.database);
   const deploymentGuardFile = storage.production ? '/var/lib/alidjone/deployment.guard' : options.deploymentGuardFile || null;
@@ -177,6 +179,37 @@ export async function createApp(options = {}) {
   const backups=createBackupManager({database:store.path,directory:backupDirectory,root,enabled:storage.production||Boolean(options.autoBackup),intervalMinutes:backupOptions.intervalMinutes??process.env.BACKUP_INTERVAL_MINUTES??60,retain:backupOptions.retain??process.env.BACKUP_RETAIN??168,changeDelayMs:backupOptions.changeDelayMs??30000,mirrorDirectory:backupOptions.mirrorDirectory??process.env.BACKUP_MIRROR_DIR,canRun:()=>!maintenance&&!deploymentBlocked(),onError:()=>console.error('Automatic backup failed; prior verified copies retained.')});
   await backups.start();
   const previews = new Map();
+  const workshopTranslationKey=process.env.WORKSHOP_TRANSLATION_API_KEY;
+  const translateComment=options.translateWorkshopComment||(workshopTranslationKey
+    ? comment=>translateWorkshopComment(workshopTranslationKey,comment)
+    : null);
+  const translationsInFlight=new Map();
+  async function translateRepairNote(request,repairId,commentId){
+    const {user}=authenticated(request);
+    const comment=repairCommentForTranslation(store.read(),user,repairId,commentId);
+    if(comment.translation)return 'ready';
+    if(!translateComment)return 'unconfigured';
+    const key=repairId+':'+commentId;
+    if(translationsInFlight.has(key))return translationsInFlight.get(key);
+    if(translationsInFlight.size>=6)return 'unavailable';
+    const pending=Promise.resolve().then(async()=>{
+      try{
+        const translation=await translateComment(comment);
+        const changed=store.transaction(()=>{
+          const before=store.read(),state=structuredClone(before);
+          const {user}=authenticated(request);
+          if(!saveRepairCommentTranslation(state,user,repairId,commentId,translation))return false;
+          store.save(before,state);
+          return true;
+        });
+        if(changed)backups.markDirty();
+        return 'ready';
+      }catch{return 'unavailable';}
+      finally{translationsInFlight.delete(key);}
+    });
+    translationsInFlight.set(key,pending);
+    return pending;
+  }
   const server = createServer((request, response) => writeContext.run(databaseEpoch, async () => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
@@ -205,9 +238,9 @@ export async function createApp(options = {}) {
       if (request.method === "GET" && path === "/api/session") {
         try {
           const { user, session } = authenticated(request);
-          return json({ user: publicUser(user), csrf: session.csrf });
+          return json({ user: publicUser(user), csrf: session.csrf, laboratory });
         } catch {
-          return json({ user: null });
+          return json({ user: null, laboratory });
         }
       }
       if (request.method === "POST") {
@@ -397,6 +430,9 @@ export async function createApp(options = {}) {
           if(!priv(auth.user))throw new AccessError('Каталог изменяет только руководитель или администратор');
           return json(previewCatalogCSV(store.read(),data.csv,auth.user));
         }
+        if(path==='/api/repairs'&&data.action==='translate_comment'){
+          return json({status:await translateRepairNote(request,data.id,data.commentId)});
+        }
         if (!["/api/action", "/api/users", "/api/cash", "/api/catalog/import", "/api/repairs"].includes(path))
           throw errorResponse(404, "Маршрут не найден");
         const key = request.headers["idempotency-key"];
@@ -434,11 +470,14 @@ export async function createApp(options = {}) {
           }
           const before = store.read(),
             state = structuredClone(before);
-          let value;
+          let value,commentId;
           if (path === "/api/users") value = staffChange(state, data, user);
           else if (path === "/api/cash") value = cashChange(state, data, user);
           else if (path === "/api/catalog/import") value = importCatalogCSV(state,data.csv,user);
-          else if (path === "/api/repairs") value = repairAction(state,data,user);
+          else if (path === "/api/repairs") {
+            if(data.action==='comment')commentId=token();
+            value=repairAction(state,data,user,commentId);
+          }
           else {
             if (
               state.documents.length >= 100000 ||
@@ -460,7 +499,7 @@ export async function createApp(options = {}) {
                 .prepare("DELETE FROM sessions WHERE user_id=?")
                 .run(value);
           }
-          const record = { result: value };
+          const record = { result: value, ...(commentId?{commentId}:{}) };
           store.db
             .prepare(
               "INSERT INTO operations(user_id,key,request_hash,result,created) VALUES(?,?,?,?,?)",
@@ -472,6 +511,7 @@ export async function createApp(options = {}) {
         if(committed)backups.markDirty();
         if(path === "/api/repairs") {
           const user=authenticated(request).user;
+          if(result.commentId&&translateComment)void translateRepairNote(request,result.result,result.commentId).catch(()=>{});
           const report=repairView(store.read(),user);
           return json({ok:true,...result,repair:report.repairs.find(job=>job.id===result.result)});
         }
@@ -510,7 +550,7 @@ export async function createApp(options = {}) {
           for(const key of params.keys())if(key!=='shop'||params.getAll(key).length!==1)throw errorResponse(400,'Неизвестный или повторяющийся фильтр входящих');
           return json(transferNotifications(state,user,Object.fromEntries(params)));
         }
-        if(path === '/api/repairs')return json(repairView(state,user,new URL(request.url,origin).searchParams.get('shop')));
+        if(path === '/api/repairs')return json({...repairView(state,user,new URL(request.url,origin).searchParams.get('shop')),translationEnabled:Boolean(translateComment)});
         if (path === "/api/state") return json(view(state, user));
         if(path === '/api/history') {
           return json(serialHistory(state,user,new URL(request.url,origin).searchParams.get('serial')));
@@ -552,6 +592,7 @@ export async function createApp(options = {}) {
         "/recover.js": ["recover.js", "text/javascript"],
         "/sales-analytics.js": ["sales-analytics.js", "text/javascript"],
         "/analytics-depth.css": ["analytics-depth.css", "text/css"],
+        "/workshop-language.js": ["workshop-language.js", "text/javascript"],
         "/repair-ui.js": ["repair-ui.js", "text/javascript"],
         "/repairs.css": ["repairs.css", "text/css"],
         "/services-ui.js": ["services-ui.js", "text/javascript"],

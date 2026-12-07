@@ -22,7 +22,7 @@ if(!existsSync(access)) {
 const credentials=JSON.parse(readFileSync(access,'utf8'));
 writeFileSync(join(root,'outputs/lab-access.txt'),['АлиДжон · Лаборатория (только тестовые данные)',origin,'',`Администратор: ${credentials.admin.login}\nПароль: ${credentials.admin.password}`,...credentials.employees.map(e=>`\n${e.name}\nЛогин: ${e.login}\nПароль: ${e.password}`),'\nЭти доступы не работают на основном сайте.'].join('\n'),{mode:0o600});
 const database=join(root,'data/laboratory.sqlite');
-const app=await createApp({database,origin,adminLogin:credentials.admin.login,adminPassword:credentials.admin.password,requireExistingDatabase:existsSync(join(root,'data/.lab-seeded')),backupDirectory:resolve(root,'../_backups/automatic/laboratory'),autoBackup:true,recoveryConfig:null});
+const app=await createApp({database,origin,laboratory:true,adminLogin:credentials.admin.login,adminPassword:credentials.admin.password,requireExistingDatabase:existsSync(join(root,'data/.lab-seeded')),backupDirectory:resolve(root,'../_backups/automatic/laboratory'),autoBackup:true,recoveryConfig:null});
 await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(5182,'127.0.0.1',resolve);});
 console.log('Лаборатория запущена: '+origin+' (отдельная демонстрационная база)');
 if(!existsSync(join(root,'data/.lab-seeded'))) {

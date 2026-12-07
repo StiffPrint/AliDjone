@@ -102,10 +102,10 @@ try {
   await page
     .getByRole("heading", { name: "Рабочий стол", exact: true })
     .waitFor();
-  await page.locator(".overview-period > summary").click();
+  assert(await page.locator("#report-date").isVisible(), "Period controls must stay visible");
   await page.locator("#report-date").fill("2026-01-01");
   await page.locator("#report-date").dispatchEvent("change");
-  await page.locator(".overview-period > summary").click();
+  await page.getByRole("button", { name: "Сегодня", exact: true }).waitFor({state:"visible"});
   await page.getByRole("button", { name: "Сегодня", exact: true }).click();
   await page.locator(".shop-card").first().waitFor();
   await page.screenshot({
