@@ -21,6 +21,7 @@ try {
  await page.getByRole('button',{name:'＋ Принять телефон',exact:true}).click();
  await page.locator('dialog [name=customerName]').fill('Тестовый клиент');await page.locator('dialog [name=contact]').fill('+7 900 000-00-00');await page.locator('dialog [name=device]').fill('iPhone 13');await page.locator('dialog [name=serial]').fill('REPAIR-CAMERA-001');await page.locator('dialog [name=issue]').fill('Не работает основная камера, заменить модуль');
  await page.locator('dialog [name=shop]').selectOption('0');
+ const intakeValidity=await page.locator('dialog form').evaluate(form=>({valid:form.checkValidity(),invalid:[...form.elements].filter(e=>e.validity&&!e.validity.valid).map(e=>({name:e.name,value:e.value,message:e.validationMessage})),phone:form.elements.contact.value}));assert.equal(intakeValidity.valid,true,JSON.stringify({intakeValidity,errors}));
  const createdResponse=page.waitForResponse(r=>r.url().endsWith('/api/repairs')&&r.request().method()==='POST');
  await page.getByRole('button',{name:'Создать заказ',exact:true}).click();const created=await createdResponse;assert.equal(created.status(),200,await created.text());
  await page.getByRole('heading',{name:'iPhone 13',exact:true}).waitFor({timeout:10000}).catch(async error=>{console.log('Repair create diagnostic:',await page.locator('#toast').innerText(),await page.locator('#content').innerText());throw error;});

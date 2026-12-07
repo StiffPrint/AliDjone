@@ -46,7 +46,8 @@ async function repairsMutate(body){
 }
 function repairContactDigits(value){
  const text=String(value||'').trim(),digits=text.replace(/\D/g,'');
- return text.startsWith('+7')||((digits.length===11)&&/^[78]/.test(digits))?digits.slice(1):digits;
+ const national=text.startsWith('+7')?digits.slice(1):digits;
+ return national.length===11&&/^[78]/.test(national)?national.slice(1):national;
 }
 function repairContactFormat(digits){
  if(!digits)return '+7 ';

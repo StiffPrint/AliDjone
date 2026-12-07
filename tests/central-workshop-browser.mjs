@@ -49,6 +49,7 @@ try{
  await focusContactEnd();await contact.pressSequentially('9000000000');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00','ten national digits lost or duplicated the country prefix');
  await contact.evaluate((input,value)=>{input.value=value;input.setSelectionRange(value.length,value.length);input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste',data:value}));},'8 (900) 000-00-00');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00','a pasted national-format number did not keep +7');
  await contact.fill('90012');await originPage.locator('dialog [data-repair-create-request]').click();await originPage.locator('dialog[open]').waitFor();assert.equal(intakeRequests,0,'an incomplete phone reached the create API');assert.equal(app.store.read().repairs.length,repairsBeforeIntake,'an incomplete phone created a repair');
+ await contact.fill('+7 900 000-00-00');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00','full prefixed input duplicated +7');
  await contact.fill('8 (900) 000-00-00');assert.equal(await contact.inputValue(),'+7 (900) 000-00-00');
  assert.equal(await originPage.locator('dialog select[name=shop]').inputValue(),'0');
  await originPage.locator('dialog [data-repair-create-request]').click();await originPage.locator('.repairs-detail-layout').waitFor();
