@@ -133,3 +133,15 @@ POS у admin/leader/manager и cashier использует `.pos-shell`: оди
 после успешного staff POST busy снимается до штатного обновления.
 Все15 браузерных сценариев, lint/build прошли, живой smoke admin/cashier read-only.
 Контрольная точка: `../_backups/compact-pos-verified-2026-12-06T18-38-46.650Z/`.
+
+
+## Последняя доработка: краткая главная · 7 декабря
+
+В `home()` и `dashboardShop()` четыре блока cash/revenue/services/profit.
+Показатели чеков/количества услуг встроены в соответствующую карточку через
+`dashboardDetail()` и `[data-metric-count]`. Услуги — netServiceRevenue после возвратов и serviceSoldUnits
+(«Оказано»), как и прежде. Profit называется «Доход», по-прежнему только для admin/leader.
+Stock сохранён в footer `[data-shop-metric=stock]` без отдельного окна показателя.
+Подробная аналитика и серверный финансовый отчёт сохранены.
+Проверки этой доработки: dashboard-browser (карточки, суммы, роли, периоды,
+переходы, размеры390/768/1440 и читаемость счётчиков), lab-browser, lint/build прошли.
