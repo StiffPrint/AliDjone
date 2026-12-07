@@ -551,6 +551,7 @@ export async function createApp(options = {}) {
         "/recover-account": ["recover.html", "text/html"],
         "/recover.js": ["recover.js", "text/javascript"],
         "/sales-analytics.js": ["sales-analytics.js", "text/javascript"],
+        "/analytics-depth.css": ["analytics-depth.css", "text/css"],
         "/repair-ui.js": ["repair-ui.js", "text/javascript"],
         "/repairs.css": ["repairs.css", "text/css"],
         "/services-ui.js": ["services-ui.js", "text/javascript"],

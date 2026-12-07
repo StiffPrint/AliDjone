@@ -16,6 +16,28 @@ function clearSalesAnalytics() {
 const analyticsNumber = n => Number(n||0).toLocaleString('ru-RU');
 const analyticsKind = kind => ({phone:'Телефоны',other:'Аксессуары',service:'Услуги'})[kind] || kind;
 const analyticsDateLabel = day => day ? day.slice(8,10)+'.'+day.slice(5,7)+'.'+day.slice(0,4) : '—';
+const analyticsFinite = value => typeof value==='number' && Number.isFinite(value) ? value : null;
+const analyticsDecimal = value => Number(value).toLocaleString('ru-RU',{maximumFractionDigits:1});
+const analyticsMoneyOrDash = value => analyticsFinite(value)===null ? '—' : money(value);
+const analyticsSigned = (value,type='money') => {
+ if(analyticsFinite(value)===null)return '—';
+ const number=type==='money'?money(value):analyticsDecimal(value)+(type==='points'?' п.п.':'');
+ return (value>0?'+':'')+number;
+};
+const analyticsPercentLabel = value => analyticsFinite(value)===null ? 'Нет базы для сравнения' : `${value>0?'+':''}${analyticsDecimal(value)}%`;
+function analyticsComparison(report,key) {
+ const entry=report.comparison?.metrics?.[key];
+ const current=analyticsFinite(entry?entry.current:report.metrics?.[key]);
+ const previous=analyticsFinite(entry?entry.previous:report.previous?.[key]);
+ const delta=current===null||previous===null?null:entry?analyticsFinite(entry.delta):current-previous;
+ const percent=key==='marginPercent'||delta===null||previous===0?null:entry?analyticsFinite(entry.percent):delta/Math.abs(previous)*100;
+ return {current,previous,delta,percent};
+}
+function analyticsComparisonHTML(report,key,type='money',label='') {
+ const value=analyticsComparison(report,key),delta=analyticsSigned(value.delta,type);
+ const suffix=type==='points'&&value.delta!==null?'к предыдущему периоду':analyticsPercentLabel(value.percent);
+ return `<small class="analytics-metric-comparison" data-analytics-comparison="${key}">${label?`<span>${esc(label)}:</span> `:''}${value.delta===null?'':`<b>${esc(delta)}</b> · `}<span>${esc(suffix)}</span></small>`;
+}
 
 function analyticsRangeForPreset(value,today=analyticsToday()) {
  const ranges={today:[today,today],yesterday:[analyticsShift(today,-1),analyticsShift(today,-1)],week:[analyticsShift(today,-6),today],month30:[analyticsShift(today,-29),today],month:[today.slice(0,8)+'01',today]};
@@ -52,22 +74,18 @@ function analyticsFilterHTML(report) {
  return `<section class="panel analytics-filter-panel"><div class="analytics-presets" aria-label="Быстрый выбор периода">${[['today','Сегодня'],['yesterday','Вчера'],['week','7 дней'],['month30','30 дней'],['month','Этот месяц'],['custom','Свой период']].map(([value,label])=>`<button type="button" data-analytics-preset="${value}" class="${analyticsPreset===value?'primary':'secondary'}" onclick="analyticsSetPreset('${value}')">${label}</button>`).join('')}</div><form id="analytics-filter-form" class="analytics-filter-grid"><label>С даты<input type="date" name="from" id="analytics-from" value="${esc(analyticsFilters.from)}" required></label><label>По дату включительно<input type="date" name="to" id="analytics-to" value="${esc(analyticsFilters.to)}" required></label><label>Точка<select name="shop" id="analytics-shop">${priv()?`<option value="-1" ${activeShop<0?'selected':''}>Все точки</option>`:''}${shops.map(s=>`<option value="${s.id}" ${Number(s.id)===activeShop?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>${analyticsSelect('brand','Бренд',options.brands||[],analyticsFilters.brand)}${analyticsSelect('kind','Тип позиции',kinds,analyticsFilters.kind)}${analyticsSelect('product','Товар или услуга',options.products||[],analyticsFilters.product)}${analyticsSelect('employee','Сотрудник продажи',options.employees||[],analyticsFilters.employee)}${analyticsSelect('payment','Способ оплаты',payments,analyticsFilters.payment)}${analyticsSelect('eventMode','Операции',[{id:'sales',name:'Только продажи'},{id:'returns',name:'Только возвраты'}],analyticsFilters.eventMode)}<label class="analytics-search">Название, артикул, штрихкод или серийник<input type="search" name="q" id="analytics-q" value="${esc(analyticsFilters.q)}" placeholder="Например, Samsung или серийный номер" maxlength="200"></label><div class="analytics-filter-actions"><button type="submit" class="primary">Применить фильтры</button><button type="button" class="secondary" onclick="analyticsReset()">Сбросить</button></div></form><p class="hint">Даты считаются по Москве. Все выбранные фильтры применяются одновременно.</p></section>`;
 }
 function analyticsMetricsHTML(report) {
- const m=report.metrics,prev=report.previous||{},comparison=report.comparison||{};
- const delta=comparison.netRevenueDelta||0;
- const change=comparison.netRevenuePercent===null || comparison.netRevenuePercent===undefined
-  ? (delta===0?'Без изменения':'Нет базы для сравнения')
-  : `${comparison.netRevenuePercent>0?'+':''}${Number(comparison.netRevenuePercent).toLocaleString('ru-RU',{maximumFractionDigits:1})}%`;
+ const m=report.metrics;
  const cards=[
-  ['Выручка после возвратов',money(m.netRevenue),`${change} · ${delta>0?'+':''}${money(delta)} к предыдущему периоду`,'analytics-main-metric'],
-  ['Чеков продажи',analyticsNumber(m.salesCount),`${analyticsNumber(m.soldUnits)} ед. товаров и услуг`,''],
-  ['Средний чек',money(m.averageReceipt),'По совпавшим с фильтрами строкам чеков',''],
-  ['Возвраты',money(m.refundAmount),`${analyticsNumber(m.returnsCount)} документов · ${analyticsNumber(m.returnedUnits)} ед.`,''],
+  ['Выручка после возвратов',money(m.netRevenue),'Продажи за вычетом возвратов','analytics-main-metric','netRevenue','money',''],
+  ['Чеков продажи',analyticsNumber(m.salesCount),`${analyticsNumber(m.soldUnits)} ед. товаров и услуг`,'','salesCount','count',analyticsComparisonHTML(report,'soldUnits','count','Единиц')],
+  ['Средний чек',money(m.averageReceipt),'По совпавшим с фильтрами строкам чеков','','averageReceipt','money',''],
+  ['Возвраты',money(m.refundAmount),`${analyticsNumber(m.returnsCount)} документов · ${analyticsNumber(m.returnedUnits)} ед.`,'','refundAmount','money',analyticsComparisonHTML(report,'returnsCount','count','Документов')],
  ];
  if(report.canSeeProfit) {
-  cards.push(['Валовая прибыль',m.grossProfit===null?'Не определена':money(m.grossProfit),m.unknownCostUnits?`${analyticsNumber(m.unknownCostUnits)} ед. с неизвестной закупкой`:'Выручка минус товарная себестоимость, до расходов','']);
-  cards.push(['Валовая маржа',m.marginPercent===null?'—':Number(m.marginPercent).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%','Расходы магазина и зарплата здесь не вычитаются','']);
+  cards.push(['Валовая прибыль',m.grossProfit===null?'Не определена':money(m.grossProfit),m.unknownCostUnits?`${analyticsNumber(m.unknownCostUnits)} ед. с неизвестной закупкой`:'Выручка минус товарная себестоимость, до расходов','','grossProfit','money','']);
+  cards.push(['Валовая маржа',m.marginPercent===null?'—':analyticsDecimal(m.marginPercent)+'%','Расходы магазина и зарплата здесь не вычитаются','','marginPercent','points','']);
  }
- return `<div class="analytics-kpis">${cards.map(([label,value,note,cls])=>`<section class="panel analytics-metric ${cls}"><span>${label}</span><strong>${value}</strong><small>${esc(note)}</small></section>`).join('')}</div><p class="analytics-comparison-caption">Продажи до возвратов: <b>${money(m.salesAmount)}</b>. Сравнение с ${analyticsDateLabel(report.previousPeriod?.from)} — ${analyticsDateLabel(report.previousPeriod?.to)}: те же фильтры и столько же дней.</p>`;
+ return `<div class="analytics-kpis">${cards.map(([label,value,note,cls,key,type,extra])=>`<section class="panel analytics-metric ${cls}"><span>${label}</span><strong${key==='grossProfit'&&m.grossProfit===null?' class="is-unavailable"':''}>${value}</strong><small>${esc(note)}</small>${analyticsComparisonHTML(report,key,type)}${extra}</section>`).join('')}</div><p class="analytics-comparison-caption">Продажи до возвратов: <b>${money(m.salesAmount)}</b>. Сравнение с ${analyticsDateLabel(report.previousPeriod?.from)} — ${analyticsDateLabel(report.previousPeriod?.to)}: те же фильтры и столько же дней. Изменения ниже рассчитаны к этому периоду.</p>`;
 }
 function analyticsTimelineHTML(report) {
  const rows=report.timeline||[];
@@ -81,6 +99,19 @@ function analyticsTimelineHTML(report) {
 }
 function analyticsGroupHTML(title,rows,label) {
  return `<section class="panel analytics-group"><h2>${title}</h2><div class="table-wrap"><table><thead><tr><th>${label}</th><th>Чеков</th><th>После возвратов</th></tr></thead><tbody>${rows.length?rows.map(row=>`<tr><td>${esc(row.name||'Без названия')}</td><td>${analyticsNumber(row.salesCount)}</td><td>${money(row.netRevenue)}</td></tr>`).join(''):'<tr><td colspan="3" class="analytics-no-rows">Нет совпавших продаж</td></tr>'}</tbody></table></div></section>`;
+}
+function analyticsDriversHTML(report,group,title,label) {
+ const source=group==='shop'?'byShop':'byBrand',compared=Array.isArray(report.drivers?.[source]);
+ const rows=compared?[...report.drivers[source]].sort((a,b)=>Math.abs(analyticsFinite(b.delta)??0)-Math.abs(analyticsFinite(a.delta)??0)||String(a.name).localeCompare(String(b.name),'ru')):(report[source]||[]).map(row=>({id:row.id,name:row.name,current:row,previous:null,delta:null,percent:null}));
+ const capped=group==='brand'&&report.drivers?.brandsTruncated;
+ const caption=compared?'Сначала — наибольшие изменения выручки после возвратов.':'Сравнение по этому разрезу недоступно в текущей версии отчёта.';
+ const truncation=capped?` Показаны ${analyticsNumber(rows.length)} из ${analyticsNumber(report.drivers.brandCount)} брендов.`:'';
+ return `<section class="panel analytics-group analytics-driver-group" data-analytics-driver-group="${group}"><h2>${title}</h2><p class="analytics-group-caption">${esc(caption+truncation)}</p><div class="table-wrap"><table><thead><tr><th>${label}</th><th>Период</th><th>Ранее</th><th>Изменение</th></tr></thead><tbody>${rows.length?rows.map(row=>`<tr data-analytics-driver="${esc(row.id)}"><td>${esc(row.name||'Без названия')}</td><td data-driver-value="current">${esc(analyticsMoneyOrDash(row.current?.netRevenue))}</td><td data-driver-value="previous">${esc(analyticsMoneyOrDash(row.previous?.netRevenue))}</td><td data-driver-value="delta" class="analytics-driver-delta ${row.delta>0?'is-increase':row.delta<0?'is-decrease':''}"><b>${esc(analyticsSigned(row.delta))}</b><span data-driver-value="percent">${esc(analyticsPercentLabel(row.percent))}</span></td></tr>`).join(''):'<tr><td colspan="4" class="analytics-no-rows">Нет совпавших продаж в обоих периодах</td></tr>'}</tbody></table></div></section>`;
+}
+function analyticsKindsHTML(report) {
+ if(!Array.isArray(report.byKind))return '';
+ const kinds=['phone','other','service'],rows=report.byKind.filter(row=>kinds.includes(row.id)).sort((a,b)=>kinds.indexOf(a.id)-kinds.indexOf(b.id));
+ return `<section class="panel analytics-kind-panel"><div class="section-head"><div><h2>Структура продаж</h2><p>Телефоны, аксессуары и услуги за выбранный период</p></div></div><div class="table-wrap"><table><thead><tr><th>Тип позиции</th><th>Продажи до возвратов</th><th>Возвраты</th><th>После возвратов</th><th>Единиц в продажах</th><th>Доля продаж</th></tr></thead><tbody>${rows.map(row=>`<tr data-analytics-kind="${esc(row.id)}"><td>${esc(row.name||analyticsKind(row.id))}</td><td data-kind-value="salesAmount">${esc(analyticsMoneyOrDash(row.salesAmount))}</td><td data-kind-value="refundAmount">${esc(analyticsMoneyOrDash(row.refundAmount))}</td><td data-kind-value="netRevenue">${esc(analyticsMoneyOrDash(row.netRevenue))}</td><td data-kind-value="soldUnits">${analyticsFinite(row.soldUnits)===null?'—':analyticsNumber(row.soldUnits)}</td><td data-kind-value="salesSharePercent">${analyticsFinite(row.salesSharePercent)===null?'—':analyticsDecimal(row.salesSharePercent)+'%'}</td></tr>`).join('')}</tbody></table></div><p class="hint">Доля рассчитана по продажам до возвратов. В единицы продаж входят запчасти, списанные при выдаче ремонта.</p></section>`;
 }
 function analyticsProductsHTML(report) {
  const rows=report.topProducts||[];
@@ -103,7 +134,7 @@ async function salesAnalyticsScreen() {
  const relativeRange=analyticsRangeForPreset(analyticsPreset);
  if(relativeRange)[analyticsFilters.from,analyticsFilters.to]=relativeRange;
  const root=$('content'),request=++analyticsRequest;
- root.innerHTML=`<div class="heading"><div><div class="eyebrow">ПРОДАЖИ И РЕЗУЛЬТАТ</div><h1>Аналитика продаж</h1><p>Что продаётся, на каких точках и с каким результатом.</p></div></div>${analyticsFilterHTML(analyticsReport)}<div class="small-empty" id="analytics-loading">Собираем аналитику…</div>`;
+ root.innerHTML=`<div class="sales-analytics-workspace"><div class="heading"><div><div class="eyebrow">ПРОДАЖИ И РЕЗУЛЬТАТ</div><h1>Аналитика продаж</h1><p>Что продаётся, на каких точках и с каким результатом.</p></div></div>${analyticsFilterHTML(analyticsReport)}<div class="small-empty" id="analytics-loading">Собираем аналитику…</div></div>`;
  const bind=()=>{const form=$('analytics-filter-form');if(form)form.onsubmit=event=>{event.preventDefault();analyticsApply(form);};};bind();
  root.querySelectorAll('#analytics-filter-form input,#analytics-filter-form select,#analytics-filter-form button').forEach(input=>input.disabled=true);
  const params=new URLSearchParams(Object.entries(analyticsFilters).filter(([,value])=>value!==''));
@@ -113,7 +144,7 @@ async function salesAnalyticsScreen() {
   if(request!==analyticsRequest || tab!=='analytics' || root!==$('content'))return;
   analyticsReport=report;
   const empty=!report.metrics.salesCount&&!report.metrics.returnsCount;
-  root.innerHTML=`<div class="heading"><div><div class="eyebrow">ПРОДАЖИ И РЕЗУЛЬТАТ</div><h1>Аналитика продаж</h1><p>${analyticsDateLabel(report.period.from)} — ${analyticsDateLabel(report.period.to)} · Москва</p></div></div>${analyticsFilterHTML(report)}${analyticsMetricsHTML(report)}${empty?'<div class="analytics-empty"><b>За этот период по выбранным фильтрам продаж нет</b><p>Попробуйте другой период, точку или сбросьте фильтры. Данные не подменяются примерами.</p></div>':''}${analyticsTimelineHTML(report)}<div class="analytics-breakdowns">${analyticsGroupHTML('Точки',report.byShop||[],'Точка')}${analyticsGroupHTML('Бренды',report.byBrand||[],'Бренд')}${analyticsGroupHTML('Сотрудники',report.byEmployee||[],'Сотрудник')}</div>${analyticsProductsHTML(report)}${analyticsDocumentsHTML(report)}<p class="analytics-notes">${(report.notes||[]).map(esc).join(' · ')}</p>`;
+  root.innerHTML=`<div class="sales-analytics-workspace"><div class="heading"><div><div class="eyebrow">ПРОДАЖИ И РЕЗУЛЬТАТ</div><h1>Аналитика продаж</h1><p>${analyticsDateLabel(report.period.from)} — ${analyticsDateLabel(report.period.to)} · Москва</p></div></div>${analyticsFilterHTML(report)}${analyticsMetricsHTML(report)}${empty?'<div class="analytics-empty"><b>За этот период по выбранным фильтрам продаж нет</b><p>Попробуйте другой период, точку или сбросьте фильтры. Данные не подменяются примерами.</p></div>':''}${analyticsTimelineHTML(report)}<div class="analytics-breakdowns">${analyticsDriversHTML(report,'shop','Точки','Точка')}${analyticsDriversHTML(report,'brand','Бренды','Бренд')}${analyticsGroupHTML('Сотрудники',report.byEmployee||[],'Сотрудник')}</div>${analyticsKindsHTML(report)}${analyticsProductsHTML(report)}${analyticsDocumentsHTML(report)}<p class="analytics-notes">${(report.notes||[]).map(esc).join(' · ')}</p></div>`;
   bind();
   root.querySelectorAll('[data-analytics-document]').forEach(button=>button.onclick=()=>{const id=button.dataset.analyticsDocument;tab='sale';currentDoc=id;render();});
  }catch(error){if(request===analyticsRequest && tab==='analytics' && root===$('content')){root.querySelectorAll('#analytics-filter-form input,#analytics-filter-form select,#analytics-filter-form button').forEach(input=>input.disabled=false);$('analytics-loading')?.remove();root.insertAdjacentHTML('beforeend',`<div class="error">${esc(error.message)}</div>`);}}

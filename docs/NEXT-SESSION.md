@@ -155,3 +155,12 @@ Stock сохранён в footer `[data-shop-metric=stock]` без отдель�
 Период главной — section.overview-period с постоянно видимым periodPicker, не details.
 Проверены реальное переключение магазина, вчера/сегодня, диапазон и роли в dashboard-browser;
 baselinebrowser также прошёл. Компактная шапка60px и поле16px/44px проверены на390/768/1440.
+
+
+## Углублённая аналитика · 7 декабря
+
+salesAnalytics() дополнен comparison.metrics, drivers (shop/brand union двух периодов)
+и публичным byKind. Старые поля остаются. UI сравнивает существующие KPI и заменяет
+таблицы точек/брендов на сравнение, добавляет одну структуру продаж. CSS отдельный:
+public/analytics-depth.css, static route и index подключены. Node117/117 прошли;
+браузер depth5194 добавлен в CI (всего16). Расчёт readonly, база/схема не меняются.

@@ -1,0 +1,77 @@
+// Real comparative analytics on synthetic in-memory stock; no working data is read.
+import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {createApp} from '../server/server.mjs';
+import {apply} from '../lib/warehouse.mjs';
+import {hashPassword} from '../server/auth.mjs';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const origin='http://127.0.0.1:5194',password='Analytics-depth-browser-999!';
+const app=await createApp({database:':memory:',origin,adminLogin:'depth-admin',adminPassword:password,recoveryConfig:null});
+const before=app.store.read(),state=structuredClone(before),admin=state.staff[0],run=body=>apply(state,body,admin);
+const cashier={id:'depth-cashier',login:'depth-cashier',name:'Кассир Центрального',role:'cashier',shop:1,active:1};state.staff.push(cashier);
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
+const shift=offset=>{const value=new Date(today+'T12:00:00Z');value.setUTCDate(value.getUTCDate()+offset);return value.toISOString().slice(0,10);},yesterday=shift(-1),older=shift(-2);
+function product(brand,name,kind,sell){return run({action:'product',product:{brand,name,kind,sell,buy:null,barcode:'DEPTH-'+state.products.length}});}
+const phone=product('Alpha','Телефон','phone',100000),gone=product('Gone','Прежний товар','other',10000),fresh=product('New','Новый товар','other',20000),unknown=product('New','Товар без закупки','other',10000),returned=product('ReturnCo','Возвращаемый товар','other',30000),service=product('ServiceCo','Диагностика','service',5000);
+function receive(id,shop,quantity,buy,serials=[]){const doc=run({action:'create',type:'receipt',shop,...(buy===null?{opening:true}:{})});run({action:'line',id:doc,product:id,quantity,buy});const line=state.documents.find(d=>d.id===doc).lines[0].id;for(const serial of serials)run({action:'scan',id:doc,line,serial});run({action:'post',id:doc});}
+receive(phone,0,1,60000,['DEPTH-PHONE-PREVIOUS','DEPTH-PHONE-CURRENT']);receive(gone,1,3,4000);receive(fresh,1,3,5000);receive(unknown,1,2,null);receive(returned,1,2,10000);
+function sell(shop,payment,day,lines){const id=run({action:'create',type:'sale',shop,payment});for(const line of lines)run(line.serial?{action:'serial_add',id,serial:line.serial}:{action:'line',id,product:line.product,quantity:line.quantity??1});run({action:'post',id});state.documents.find(d=>d.id===id).posted=day+'T10:00:00Z';return id;}
+sell(0,'card',yesterday,[{serial:'DEPTH-PHONE-PREVIOUS'}]);sell(1,'cash',yesterday,[{product:gone}]);sell(0,'cash',yesterday,[{product:service}]);
+const oldSale=sell(1,'card',older,[{product:returned}]);
+sell(0,'card',today,[{serial:'DEPTH-PHONE-CURRENT'}]);sell(1,'cash',today,[{product:fresh,quantity:2}]);sell(1,'cash',today,[{product:unknown}]);sell(0,'cash',today,[{product:service,quantity:2}]);
+const refund=run({action:'create',type:'customer_return',shop:1,sale:oldSale});run({action:'line',id:refund,product:returned,quantity:1,sale_line:state.documents.find(d=>d.id===oldSale).lines[0].id});run({action:'post',id:refund});state.documents.find(d=>d.id===refund).posted=today+'T12:00:00Z';
+app.store.transaction(()=>app.store.save(before,state));app.store.db.prepare('UPDATE staff SET password_hash=? WHERE id=?').run(await hashPassword(password),cashier.id);
+await new Promise(resolve=>app.server.listen(5194,'127.0.0.1',resolve));const browser=await chromium.launch({headless:true});mkdirSync('outputs/browser',{recursive:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ const login=async name=>{await page.goto(origin);await page.locator('[name=login]').fill(name);await page.locator('[name=password]').fill(password);await page.getByRole('button',{name:'Войти →',exact:true}).click();await page.locator('#content').waitFor();await page.evaluate(()=>go('analytics'));await page.locator('[data-analytics-kind=service]').waitFor();};
+ const report=()=>page.evaluate(()=>analyticsReport);
+ const numeric=text=>{const match=String(text).replace(/−/g,'-').match(/[+-]?\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?/);return match?Number(match[0].replace(/[\s\u00a0\u202f]/g,'').replace(',','.')):null;};
+ const assertNumber=async(locator,expected,label,tolerance=1e-8)=>{const actual=numeric(await locator.innerText());if(expected===null)assert.equal(actual,null,label);else{assert.notEqual(actual,null,`${label}: a real zero must not become a missing value`);assert(Math.abs(actual-expected)<=tolerance,`${label}: expected ${expected}, got ${actual}`);}};
+ const assertBlocks=async data=>{
+  const keys=['netRevenue','salesCount','averageReceipt','soldUnits','refundAmount','returnsCount',...(data.canSeeProfit?['grossProfit','marginPercent']:[])];
+  assert.equal(await page.locator('[data-analytics-comparison]').count(),keys.length);
+  for(const key of keys){
+   const entry=data.comparison.metrics[key],note=page.locator(`[data-analytics-comparison="${key}"]`);assert.equal(await note.count(),1,`${key} comparison note`);
+   if(entry.delta===null){assert.equal(await note.locator('b').count(),0,`${key} unknown delta became zero`);assert.match(await note.innerText(),/Нет базы для сравнения/);}
+   else{
+    const money=['netRevenue','averageReceipt','refundAmount','grossProfit'].includes(key);await assertNumber(note.locator('b'),money?entry.delta/100:entry.delta,key+' delta',key==='marginPercent'?.051:1e-8);
+    if(key==='marginPercent')assert.match(await note.innerText(),/п\.п\./);else if(entry.percent===null)assert.match(await note.innerText(),/Нет базы для сравнения/);else await assertNumber(note.locator('span').last(),entry.percent,key+' change percent',.051);
+   }
+  }
+  for(const [group,source] of [['shop','byShop'],['brand','byBrand']]){
+   const panel=page.locator(`[data-analytics-driver-group="${group}"]`),rows=panel.locator('[data-analytics-driver]'),expected=data.drivers[source];
+   assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(node=>node.dataset.analyticsDriver)),expected.map(row=>String(row.id)),`${group} driver order or union is stale`);
+   for(const driver of expected){
+    const row=panel.locator(`[data-analytics-driver="${driver.id}"]`);assert.match(await row.locator('td').first().innerText(),new RegExp(driver.name));await assertNumber(row.locator('[data-driver-value=current]'),driver.current.netRevenue/100,`${group} ${driver.id} current`);await assertNumber(row.locator('[data-driver-value=previous]'),driver.previous.netRevenue/100,`${group} ${driver.id} previous`);await assertNumber(row.locator('[data-driver-value=delta] b'),driver.delta/100,`${group} ${driver.id} delta`);
+    if(driver.percent===null)assert.match(await row.locator('[data-driver-value=percent]').innerText(),/Нет базы для сравнения/);else await assertNumber(row.locator('[data-driver-value=percent]'),driver.percent,`${group} ${driver.id} percent`,.051);
+   }
+  }
+  assert.deepEqual(await page.locator('[data-analytics-kind]').evaluateAll(rows=>rows.map(row=>row.dataset.analyticsKind)),['phone','other','service']);
+  for(const kind of data.byKind){
+   const row=page.locator(`[data-analytics-kind="${kind.id}"]`);for(const field of ['salesAmount','refundAmount','netRevenue'])await assertNumber(row.locator(`[data-kind-value="${field}"]`),kind[field]/100,kind.id+' '+field);await assertNumber(row.locator('[data-kind-value=soldUnits]'),kind.soldUnits,kind.id+' sold units');await assertNumber(row.locator('[data-kind-value=salesSharePercent]'),kind.salesSharePercent,kind.id+' gross sales share',.051);
+   for(const field of ['knownCost','unknownCostUnits','grossProfit','marginPercent'])assert(!Object.hasOwn(kind,field),`public sales composition contains ${field}`);
+  }
+  assert(!/NaN|Infinity/.test(await page.locator('.sales-analytics-workspace').innerText()),'undefined arithmetic leaked into analytics');
+ };
+ const applyFilters=async(brand,payment)=>{await page.locator('#analytics-brand').selectOption(brand);await page.locator('#analytics-payment').selectOption(payment);await page.getByRole('button',{name:'Применить фильтры',exact:true}).click();await page.waitForFunction(({brand,payment})=>!document.querySelector('#analytics-loading')&&analyticsReport?.filters.brand===brand&&analyticsReport?.filters.payment===payment,{brand,payment});const data=await report();await assertBlocks(data);return data;};
+ const reset=async()=>{await page.getByRole('button',{name:'Сбросить',exact:true}).click();await page.waitForFunction(today=>!document.querySelector('#analytics-loading')&&analyticsReport?.period.from===today&&analyticsReport?.filters.brand===''&&analyticsReport?.filters.payment==='',today);const data=await report();await assertBlocks(data);return data;};
+ const screenshots=async role=>{for(const width of [1440,768,390]){await page.setViewportSize({width,height:width===1440?1100:900});await page.evaluate(()=>window.scrollTo(0,0));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`analytics body overflows at ${width}px`);assert(await page.locator('.analytics-driver-group .table-wrap,.analytics-kind-panel .table-wrap').evaluateAll(wrappers=>wrappers.every(wrapper=>{const box=wrapper.getBoundingClientRect();return box.left>=-1&&box.right<=innerWidth+1;})),`analytics tables escape their inner scrolling areas at ${width}px`);if(width===1440)assert(await page.locator('.analytics-driver-group .table-wrap').evaluateAll(wrappers=>wrappers.every(wrapper=>wrapper.scrollWidth<=wrapper.clientWidth+1)),'desktop driver changes are clipped behind horizontal scrolling');await page.screenshot({path:`outputs/browser/analytics-depth-${role}-${width}.png`,fullPage:true});}};
+ await login('depth-admin');let data=await report();
+ assert.deepEqual({net:data.metrics.netRevenue,sales:data.metrics.salesCount,units:data.metrics.soldUnits,refunds:data.metrics.refundAmount,returns:data.metrics.returnsCount,average:data.metrics.averageReceipt},{net:130000,sales:4,units:6,refunds:30000,returns:1,average:40000});
+ assert.deepEqual({net:data.previous.netRevenue,sales:data.previous.salesCount,units:data.previous.soldUnits,average:data.previous.averageReceipt},{net:115000,sales:3,units:3,average:38333});
+ assert.deepEqual(data.comparison.metrics.netRevenue,{current:130000,previous:115000,delta:15000,percent:15000/115000*100});assert.equal(data.metrics.grossProfit,null);assert.equal(data.previous.grossProfit,51000);assert.equal(data.comparison.metrics.grossProfit.delta,null);assert.equal(data.comparison.metrics.grossProfit.percent,null);
+ assert.deepEqual(data.drivers.byBrand.map(row=>row.id),['New','ReturnCo','Gone','ServiceCo','Alpha']);assert.deepEqual(data.drivers.byShop.map(row=>row.id),[1,0]);assert.equal(data.drivers.byBrand.find(row=>row.id==='Gone').current.netRevenue,0);assert.equal(data.drivers.byBrand.find(row=>row.id==='Gone').previous.netRevenue,10000);assert.equal(data.drivers.byBrand.find(row=>row.id==='New').previous.netRevenue,0);assert.equal(data.drivers.byBrand.find(row=>row.id==='New').percent,null);
+ assert.deepEqual(data.byKind.map(row=>[row.id,row.salesAmount,row.refundAmount,row.netRevenue,row.soldUnits,row.salesSharePercent]),[['phone',100000,0,100000,1,62.5],['other',50000,30000,20000,3,31.25],['service',10000,0,10000,2,6.25]]);await assertBlocks(data);await screenshots('admin');
+ await page.setViewportSize({width:1440,height:1100});data=await applyFilters('Alpha','card');assert.equal(data.metrics.netRevenue,100000);assert.equal(data.previous.netRevenue,100000);assert.equal(data.comparison.metrics.netRevenue.delta,0);assert.equal(data.comparison.metrics.netRevenue.percent,0);assert.deepEqual(data.drivers.byBrand.map(row=>row.id),['Alpha']);assert.equal(data.byKind.find(row=>row.id==='other').salesSharePercent,0);
+ await page.getByRole('button',{name:'Вчера',exact:true}).click();await page.waitForFunction(yesterday=>!document.querySelector('#analytics-loading')&&analyticsReport?.period.from===yesterday,yesterday);data=await report();assert.equal(data.filters.brand,'Alpha');assert.equal(data.filters.payment,'card');assert.equal(data.metrics.netRevenue,100000);assert.equal(data.previous.netRevenue,0);assert.equal(data.comparison.metrics.netRevenue.percent,null);await assertBlocks(data);
+ await page.getByRole('button',{name:'Сегодня',exact:true}).click();await page.waitForFunction(today=>!document.querySelector('#analytics-loading')&&analyticsReport?.period.from===today,today);
+ data=await applyFilters('ReturnCo','card');assert.equal(data.metrics.netRevenue,-30000);assert.equal(data.metrics.salesCount,0);assert.equal(data.metrics.returnsCount,1);assert.equal(data.metrics.grossProfit,-20000);assert.equal(data.previous.netRevenue,0);assert(data.byKind.every(row=>row.salesSharePercent===null),'return-only period invented a sales share');
+ data=await applyFilters('Gone','cash');assert.equal(data.metrics.netRevenue,0);assert.equal(data.metrics.grossProfit,0);assert.equal(data.previous.netRevenue,10000);assert.equal(data.comparison.metrics.netRevenue.percent,-100);assert.equal(data.drivers.byBrand[0].current.netRevenue,0);assert.equal(data.drivers.byBrand[0].previous.netRevenue,10000);assert(data.byKind.every(row=>row.salesSharePercent===null));
+ data=await applyFilters('New','cash');assert.equal(data.metrics.netRevenue,50000);assert.equal(data.metrics.grossProfit,null);assert.equal(data.previous.grossProfit,0);assert.equal(data.comparison.metrics.grossProfit.current,null);assert.equal(data.comparison.metrics.grossProfit.previous,0);assert.equal(data.comparison.metrics.grossProfit.delta,null);
+ await reset();await page.getByRole('button',{name:'Вчера',exact:true}).click();await page.waitForFunction(yesterday=>!document.querySelector('#analytics-loading')&&analyticsReport?.period.from===yesterday,yesterday);data=await report();assert.equal(data.metrics.netRevenue,115000);assert.equal(data.previous.netRevenue,30000);assert.equal(data.drivers.byBrand.find(row=>row.id==='ReturnCo').current.netRevenue,0);await assertBlocks(data);
+ await page.evaluate(()=>logout());await login(cashier.login);data=await report();assert.equal(data.filters.shop,1);assert.equal(data.metrics.netRevenue,20000);assert.equal(data.previous.netRevenue,10000);assert.deepEqual(data.drivers.byShop.map(row=>row.id),[1]);assert.deepEqual(data.drivers.byBrand.map(row=>row.id),['New','ReturnCo','Gone']);assert.equal(data.canSeeProfit,false);assert.equal(await page.locator('#analytics-shop option').count(),1);
+ for(const field of ['grossProfit','marginPercent','knownCost','unknownCostUnits']){assert(!Object.hasOwn(data.metrics,field));assert(!Object.hasOwn(data.previous,field));assert(!Object.hasOwn(data.comparison.metrics,field));for(const row of [...data.drivers.byShop,...data.drivers.byBrand]){assert(!Object.hasOwn(row.current,field));assert(!Object.hasOwn(row.previous,field));}}
+ assert.equal(await page.locator('[data-analytics-comparison=grossProfit],[data-analytics-comparison=marginPercent]').count(),0);await assertBlocks(data);await screenshots('cashier');assert.deepEqual(errors,[]);
+ console.log('Analytics depth browser passed: real period comparisons, previous-only and new brands, negative returns, unknown-cost nulls versus zero, gross sales composition, propagated date/brand/payment filters, scoped public data and 390/768/1440 layouts.');
+}finally{await browser.close();await new Promise(resolve=>app.server.close(resolve));app.store.close();}
