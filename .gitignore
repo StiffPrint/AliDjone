@@ -49,6 +49,16 @@ yarn-error.log*
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.p12
+*.pfx
+*.bundle
 /admin-access.txt
 
 # Python deployment checks

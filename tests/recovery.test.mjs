@@ -72,3 +72,16 @@ test('Owner link discovers original administrator without guessing login and rep
   assert.equal(store.db.prepare('SELECT password_hash FROM staff WHERE id=?').get('b').password_hash,null);
  } finally {store.close();}
 });
+
+test('Consumed recovery secret cannot be reused when a restored snapshot has another administrator ID',async()=>{
+ const store=new Store(':memory:');
+ const {recoveryStatus}=await import('../server/recovery.mjs');
+ try {
+  const before=store.read(),state=structuredClone(before);
+  state.staff.push({id:'restored-owner',login:'admin',name:'Owner',role:'admin',active:1,shop:null});store.save(before,state);
+  const secret=token(),config={target:'initial-admin',tokenHash:digest(secret),expires:Date.now()+60000};
+  store.db.prepare('INSERT INTO operations VALUES(?,?,?,?,?)').run('previous-owner','admin-recovery:'+config.tokenHash,config.tokenHash,'{}',Date.now());
+  assert.equal(recoveryStatus(store,config,secret).used,true);
+  await assert.rejects(recoverAdmin(store,config,{token:secret,password:'Replacement-password-983!'}),/использована/);
+ } finally {store.close();}
+});

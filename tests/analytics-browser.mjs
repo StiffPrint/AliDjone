@@ -1,0 +1,57 @@
+// Isolated browser acceptance: synthetic temporary in-memory sales only.
+import assert from 'node:assert/strict';
+import {mkdirSync,readFileSync} from 'node:fs';
+import {createApp} from '../server/server.mjs';
+import {apply} from '../lib/warehouse.mjs';
+import {hashPassword} from '../server/auth.mjs';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const origin='http://127.0.0.1:5193',password='Analytics-Browser-Password-934!';
+const app=await createApp({database:':memory:',origin,adminLogin:'analytics-admin',adminPassword:password,recoveryConfig:null});
+const before=app.store.read(),state=structuredClone(before),admin=state.staff[0];
+const cashier={id:'analytics-cashier',login:'analytics-cashier',name:'Кассир Анна',role:'cashier',shop:0,active:1};state.staff.push(cashier);
+const run=(body,user=admin)=>apply(state,body,user);
+const phone=run({action:'product',product:{brand:'Samsung',name:'Galaxy A55',sku:'A55-ANALYTICS',barcode:'ANALYTICS-PHONE',kind:'phone',ramGb:16,storageGb:256,color:'Синий',sell:10000,buy:90000}});
+const accessory=run({action:'product',product:{brand:'Baseus',name:'Чехол',sku:'CASE-ANALYTICS',barcode:'ANALYTICS-CASE',kind:'other',sell:2000,buy:500}});
+const service=run({action:'product',product:{brand:'',name:'Настройка телефона',sku:'SETUP-ANALYTICS',barcode:'ANALYTICS-SERVICE',kind:'service',sell:2000,buy:null}});
+const receipt=run({action:'create',type:'receipt',shop:0});run({action:'line',id:receipt,product:phone,buy:6000});
+const line=state.documents.at(-1).lines[0].id;for(const serial of ['ANALYTICS-TODAY','ANALYTICS-YESTERDAY'])run({action:'scan',id:receipt,line,serial});run({action:'post',id:receipt});
+const otherReceipt=run({action:'create',type:'receipt',shop:1});run({action:'line',id:otherReceipt,product:accessory,quantity:3,buy:500});run({action:'post',id:otherReceipt});
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
+const yesterdayDate=new Date(today+'T12:00:00Z');yesterdayDate.setUTCDate(yesterdayDate.getUTCDate()-1);const yesterday=yesterdayDate.toISOString().slice(0,10);
+function sale(shop,product,payment,day,serial,user=admin){const id=run({action:'create',type:'sale',shop,payment},user);if(serial)run({action:'serial_add',id,serial},user);else run({action:'line',id,product,quantity:1},user);run({action:'post',id},user);state.documents.find(d=>d.id===id).posted=day+'T10:00:00Z';return id;}
+sale(0,phone,'card',today,'ANALYTICS-TODAY',cashier);sale(0,service,'cash',today,null,cashier);sale(1,accessory,'cash',today);sale(0,phone,'cash',yesterday,'ANALYTICS-YESTERDAY',cashier);
+app.store.transaction(()=>app.store.save(before,state));app.store.db.prepare('UPDATE staff SET password_hash=? WHERE id=?').run(await hashPassword(password),cashier.id);
+await new Promise(r=>app.server.listen(5193,'127.0.0.1',r));const browser=await chromium.launch({headless:true});mkdirSync('outputs/browser',{recursive:true});
+try {
+ const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const login=async name=>{await page.goto(origin);await page.locator('[name=login]').fill(name);await page.locator('[name=password]').fill(password);await page.getByRole('button',{name:'Войти →'}).click();await page.locator('#content').waitFor();};
+ const openAnalytics=async()=>{await page.locator('aside').getByRole('button',{name:/Аналитика продаж$/}).click();await page.getByRole('heading',{name:'Документы продаж и возвратов',exact:true}).waitFor();};
+ const awaitRevenue=async value=>page.waitForFunction(value=>analyticsReport?.metrics.netRevenue===value,value);
+ await login('analytics-admin');await openAnalytics();await awaitRevenue(14000);
+ const shifted=await page.evaluate(()=>analyticsRangeForPreset('yesterday','2027-01-01'));assert.deepEqual(shifted,['2026-12-31','2026-12-31']);
+ await page.evaluate(()=>{analyticsFilters.from='1999-01-01';analyticsFilters.to='1999-01-01';analyticsPreset='today';salesAnalyticsScreen();});await page.waitForFunction(today=>analyticsReport?.period.from===today,today);await page.locator('#analytics-from').waitFor({state:'visible'});
+ await page.screenshot({path:'outputs/browser/analytics-desktop.png',fullPage:true});
+ await page.locator('#analytics-brand').selectOption({label:'Samsung'});await page.locator('#analytics-payment').selectOption('card');
+ await page.getByRole('button',{name:'Применить фильтры',exact:true}).click();await awaitRevenue(10000);
+ assert.equal(await page.locator('.analytics-products tbody tr').count(),1);
+ assert.equal(await page.locator('.analytics-documents tbody').getByText('Карта',{exact:true}).count(),1);
+ await page.getByRole('button',{name:'Вчера',exact:true}).click();await awaitRevenue(0);await page.getByText('За этот период по выбранным фильтрам продаж нет',{exact:true}).waitFor();
+ await page.locator('#analytics-payment').selectOption('cash');await page.getByRole('button',{name:'Применить фильтры',exact:true}).click();await awaitRevenue(10000);
+ const response=await page.evaluate(()=>({from:analyticsReport.period.from,to:analyticsReport.period.to}));assert.deepEqual(response,{from:yesterday,to:yesterday});
+ await page.getByRole('button',{name:'Сбросить',exact:true}).click();await awaitRevenue(14000);
+ const downloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'↓ CSV показанных операций',exact:true}).click();const download=await downloadEvent;assert(download.suggestedFilename().endsWith('.csv'));const exported=readFileSync(await download.path(),'utf8');assert(exported.includes(today));assert(exported.includes('Валовая прибыль'));
+ await page.locator('.analytics-doc-link').first().click();await page.locator('#content h1').filter({hasText:/Продажа №/}).waitFor();
+ await openAnalytics();
+ await page.setViewportSize({width:390,height:844});
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Analytics overflows mobile viewport');
+ await page.screenshot({path:'outputs/browser/analytics-mobile.png',fullPage:true});
+ await page.setViewportSize({width:1440,height:1000});await page.locator('aside').getByRole('button',{name:'Выйти из аккаунта',exact:true}).click();
+ await page.getByRole('heading',{name:'Вход в склад',exact:true}).waitFor();assert.equal(await page.evaluate(()=>analyticsReport),null);
+ await login('analytics-cashier');await openAnalytics();await awaitRevenue(12000);
+ assert.equal(await page.getByText('Валовая прибыль',{exact:true}).count(),0);assert.equal(await page.getByText('Валовая маржа',{exact:true}).count(),0);
+ const privateKeys=await page.evaluate(()=>Object.keys(analyticsReport.metrics));assert(!privateKeys.includes('knownCost'));assert(!privateKeys.includes('grossProfit'));
+ assert.equal(await page.locator('#analytics-shop option').count(),1);
+ const cashierDownloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'↓ CSV показанных операций',exact:true}).click();const cashierDownload=await cashierDownloadEvent;const cashierCSV=readFileSync(await cashierDownload.path(),'utf8');assert(!cashierCSV.includes('Валовая прибыль'));assert(!cashierCSV.includes('Себестоимость'));
+ assert.deepEqual(errors,[]);
+ console.log('Analytics browser passed: today/yesterday, brand+payment filters, empty state, scoped cashier, document drilldown, CSV and desktop/mobile.');
+} finally {await browser.close();await new Promise(r=>app.server.close(r));app.store.close();}

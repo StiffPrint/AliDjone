@@ -1,0 +1,30 @@
+import {createApp} from '../server/server.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const dir=mkdtempSync(join(tmpdir(),'alidjone-backup-browser-'));
+const password='Browser-backup-Password-999!';
+const app=await createApp({database:join(dir,'live.sqlite'),origin:'http://127.0.0.1:5196',adminLogin:'admin',adminPassword:password,backupDirectory:join(dir,'backups'),recoveryConfig:null});
+await new Promise(r=>app.server.listen(5196,'127.0.0.1',r));
+const browser=await chromium.launch({headless:true});
+try {
+ const page=await browser.newPage();
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const login=async()=>{await page.goto(app.origin);await page.locator('[name=login]').fill('admin');await page.locator('[name=password]').fill(password);await page.getByRole('button',{name:'Войти →'}).click();await page.getByRole('button',{name:'⚙ Администрирование'}).click();await page.getByText('Сохранность данных',{exact:true}).waitFor();};
+ await login();
+ const event=page.waitForEvent('download');await page.getByRole('link',{name:'Скачать полную копию'}).click();const download=await event;const file=join(dir,'download.sqlite');await download.saveAs(file);
+ await page.getByRole('button',{name:'Восстановить из копии'}).click();
+ await page.locator('input[type=file]').setInputFiles(file);
+ await page.getByRole('button',{name:'Проверить копию'}).click();
+ await page.getByRole('heading',{name:'Копия проверена'}).waitFor();
+ await page.locator('dialog input[name=password]').fill(password);
+ await page.locator('dialog input[name=confirmation]').fill('ВОССТАНОВИТЬ');
+ const restored=page.waitForResponse(r=>r.url().endsWith('/api/backup/restore'),{timeout:10000});
+ await page.getByRole('button',{name:'Заменить базу данными копии'}).click();
+ const result=await restored;if(!result.ok())throw Error('Restore HTTP '+result.status()+': '+await result.text());
+ await page.getByRole('heading',{name:'Вход в склад'}).waitFor();
+ await login();
+ if(errors.length)throw Error(errors.join('\n'));
+ console.log('Browser backup download, preview, restore, forced logout and relogin passed.');
+} finally {await browser.close();await new Promise(r=>app.server.close(r));app.store.close();rmSync(dir,{recursive:true,force:true});}

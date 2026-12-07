@@ -1,0 +1,199 @@
+/* One repair workflow, including the separate central-workshop workplace. */
+.repair-route {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px;
+  margin: 0 0 22px; padding: 20px 22px;
+  border: 1px solid #b9cee8; border-left: 4px solid #2865cc; border-radius: 12px;
+  background: #edf4ff; color: #233e60; font-size: 16px; line-height: 1.55;
+}
+.repair-route > div { min-width: 0; }
+.repair-route .repair-route-points { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
+.repair-route-points > span { display: grid; min-width: 150px; gap: 3px; }
+.repair-route-points > i { flex: none; color: #2865cc; font-size: 27px; font-style: normal; }
+.repair-route small { display: block; margin-bottom: 4px; color: #486280; font-size: 14px; line-height: 1.45; }
+.repair-route b, .repair-route strong { color: #1d385a; font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
+.repair-route p { margin: 6px 0 0; color: #405d80; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.repair-route > p { flex-basis: 100%; margin-top: 0; }
+.repair-route-status { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 12px; border: 1px solid #a9c2e6; border-radius: 8px; background: #fff; color: #25528d; font-size: 16px; font-weight: 700; line-height: 1.45; }
+.repair-route .repair-route-status { color: #25528d; font-size: 16px; }
+.repair-route-status.is-transit, .repair-route-status[data-state="in_transit"] { border-color: #e4c371; background: #fff5d8; color: #76500b; }
+.repair-route-status.is-received, .repair-route-status.is-ready,
+.repair-route-status[data-state="workshop"], .repair-route-status[data-state="customer"] { border-color: #a7d6bf; background: #e3f5ec; color: #1c6848; }
+.repair-routing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0 24px; }
+.repair-routing-actions p { flex-basis: 100%; margin: 0; color: #425c78; font-size: 16px; line-height: 1.6; }
+.repair-routing-actions button { min-width: 0; min-height: 48px; padding: 12px 18px; border: 1px solid #bdcde1; border-radius: 10px; background: #fff; color: #284f7f; font-size: 16px; font-weight: 650; line-height: 1.45; white-space: normal; }
+.repair-routing-actions button.primary { border-color: #245fe2; background: #245fe2; color: #fff; }
+.repair-routing-actions button:hover { border-color: #6991cc; background: #edf4ff; }
+.repair-routing-actions button.primary:hover { border-color: #1b50c9; background: #1b50c9; }
+.repair-routing-actions button:focus-visible { outline: 3px solid #1f63df; outline-offset: 3px; }
+.repair-approval-note, .repair-proposal-note { margin: 18px 0; padding: 18px 20px; border: 1px solid #e3cf91; border-left: 4px solid #c69b33; border-radius: 12px; background: #fff6df; color: #6c4e12; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.repair-proposal-note { border-color: #bad0ed; border-left-color: #3974c5; background: #eef4ff; color: #284c79; }
+p.repair-approval-note, p.repair-proposal-note { font-size: 16px; line-height: 1.6; }
+.repairs-card .repair-card-custody { display: block; margin: 12px 0; padding: 8px 10px; border-left: 3px solid #6d93ca; border-radius: 6px; background: #eef4fc; color: #405d80; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.repairs-card .repair-card-custody[data-state="in_transit"] { border-left-color: #c69b33; background: #fff5d8; color: #76500b; }
+.repairs-card .repair-card-custody[data-state="workshop"],
+.repairs-card .repair-card-custody[data-state="customer"] { border-left-color: #58a684; background: #e3f5ec; color: #1c6848; }
+.repair-approval-note p, .repair-proposal-note p { margin: 8px 0 0; color: inherit; font-size: 16px; line-height: 1.6; }
+.repair-approval-note b, .repair-approval-note strong,
+.repair-proposal-note b, .repair-proposal-note strong { color: inherit; font-size: 16px; }
+.repair-approval-note button, .repair-proposal-note button { min-height: 48px; margin-top: 12px; padding: 12px 16px; border-radius: 10px; font-size: 16px; }
+
+.workshop-shell { background: #f5f7fa; color: #1d2c3e; font-size: 16px; line-height: 1.5; }
+.workshop-shell main { min-width: 0; background: #f5f7fa; }
+.workshop-shell .content { padding: 28px 32px 40px; }
+.workshop-shell main > header { position: sticky; top: 0; z-index: 35; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; height: auto; min-height: 76px; padding: 14px 28px; border-bottom: 1px solid #d5deea; background: #fff; color: #263f5e; font-size: 16px; }
+.workshop-shell .workspace-breadcrumb { min-width: 0; flex-wrap: wrap; gap: 10px; font-size: 15px; }
+.workshop-shell .workspace-breadcrumb b { color: #233e60; font-size: 16px; }
+.workshop-shell .workspace-breadcrumb > span:last-child { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }
+.workshop-shell .lab-tag { font-size: 13px; }
+.workshop-shell .header-actions { flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.workshop-shell .header-actions button { min-height: 44px; padding: 10px 14px; font-size: 16px; }
+.workshop-shell .mobile-nav { position: static; gap: 8px; padding: 12px 16px; background: #f0f3f8; }
+.workshop-shell .mobile-nav button { flex: none; min-height: 44px; padding: 10px 14px; font-size: 16px; }
+.workshop-shell .nav-text { font-size: 16px; }
+.workshop-shell .workspace-caption { color: #b8c5d5; font-size: 14px; line-height: 1.5; letter-spacing: .2px; }
+.workshop-shell .brand span:not(.brand-icon) { font-size: 13px; letter-spacing: 1px; }
+.workshop-shell .user-identity .user-name { font-size: 14px; }
+.workshop-shell .aside-bottom small { color: #b8c5d5; font-size: 13px; }
+.workshop-shell .heading p, .workshop-shell .hint { color: #526780; font-size: 16px; line-height: 1.6; }
+.workshop-shell .eyebrow { color: #526780; font-size: 14px; letter-spacing: 1px; }
+.workshop-shell button { font-size: 16px; line-height: 1.5; }
+.workshop-shell button:focus-visible { outline: 3px solid #1f63df; outline-offset: 3px; }
+.workshop-shell input:focus, .workshop-shell select:focus,
+body:has(.workshop-shell) .modal input:focus, body:has(.workshop-shell) .modal select:focus, body:has(.workshop-shell) .modal textarea:focus { border-color: #245fe2 !important; box-shadow: 0 0 0 3px #245fe21a; }
+.workshop-shell .primary { min-height: 48px; padding: 12px 17px; border-radius: 10px; background: #245fe2; color: #fff; }
+.workshop-shell .secondary { min-height: 46px; padding: 11px 15px; border: 1px solid #c7d4e4; border-radius: 10px; background: #f1f6fd; color: #2f547e; }
+.workshop-shell .repairs-heading h1 { font-size: clamp(30px, 2.8vw, 40px); line-height: 1.2; }
+.workshop-shell .repairs-heading p { max-width: 75ch; font-size: 16px; }
+.workshop-shell .repairs-summary { gap: 16px; }
+.workshop-shell .repairs-summary section { padding: 20px; border: 1px solid #d7dfe9; background: #fff; }
+.workshop-shell .repairs-summary span { color: #425c78; font-size: 16px; line-height: 1.5; }
+.workshop-shell .repairs-summary strong { color: #1d385a; font-size: 34px; }
+.workshop-shell .repairs-summary small { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-toolbar { grid-template-columns: minmax(0, 1fr) minmax(180px, .4fr) auto; gap: 16px; padding: 20px !important; }
+.workshop-shell .repairs-toolbar label { color: #425c78; font-size: 16px; line-height: 1.5; }
+.workshop-shell .repairs-toolbar input, .workshop-shell .repairs-toolbar select,
+.workshop-shell .repairs-other-actions select { min-width: 0; min-height: 52px; padding: 12px 14px; font-size: 17px; }
+.workshop-shell .repairs-view-switch button { min-height: 46px; padding: 10px 14px; }
+.workshop-shell .repairs-board { gap: 16px; }
+.workshop-shell .repairs-column { min-width: 0; padding: 14px; border: 1px solid #d7e1ed; border-radius: 12px; background: #eef3f8; }
+.workshop-shell .repairs-column > header { position: static; inset: auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; height: auto; min-height: 0; margin-bottom: 12px; padding: 4px 0 12px; border: 0; border-bottom: 1px solid #d6e0ec; background: none; }
+.workshop-shell .repairs-column > header h2 { color: #294765; font-size: 18px; line-height: 1.4; }
+.workshop-shell .repairs-column > header p { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-column > header > span { min-width: 28px; min-height: 28px; color: #425c78; font-size: 15px; }
+.workshop-shell .repairs-column-empty { padding: 24px 12px; color: #526780; font-size: 16px; line-height: 1.55; }
+.workshop-shell .repairs-card { width: 100%; padding: 18px !important; border: 1px solid #cbd9e9; border-radius: 12px; background: #fff; color: #1d385a; }
+.workshop-shell .repairs-card:hover { border-color: #7d9fcf; background: #f8fbff; box-shadow: 0 4px 14px #27466e12; }
+.workshop-shell .repairs-card-top { flex-wrap: wrap; gap: 8px; }
+.workshop-shell .repairs-card-top > span { color: #526780; font-size: 14px; }
+.workshop-shell .repairs-card h3 { margin: 16px 0 10px; color: #233e60; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.workshop-shell .repairs-card-issue { color: #425c78; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.workshop-shell .repairs-card-person { flex-wrap: wrap; gap: 8px; }
+.workshop-shell .repairs-card-person strong, .workshop-shell .repairs-card-person span { color: #425c78; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.workshop-shell .repairs-card-footer { display: flex; flex-wrap: wrap; gap: 10px; }
+.workshop-shell .repairs-card-footer small { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-card-footer b { color: #23486f; font-size: 18px; }
+.workshop-shell .repairs-status { padding: 7px 10px; font-size: 16px !important; line-height: 1.45; }
+.workshop-shell .repairs-status-received { background: #e9f1fc; color: #315b91; }
+.workshop-shell .repairs-status-diagnosing, .workshop-shell .repairs-status-in_progress { background: #e5edfc; color: #274c91; }
+.workshop-shell .repairs-status-awaiting_approval, .workshop-shell .repairs-status-awaiting_parts { background: #fff1d3; color: #76500b; }
+.workshop-shell .repairs-status-ready, .workshop-shell .repairs-status-delivered { background: #e2f4ea; color: #246548; }
+.workshop-shell .repairs-archive summary, .workshop-shell .repairs-footnote { color: #526780; font-size: 16px; line-height: 1.6; }
+.workshop-shell .repairs-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.workshop-shell .repairs-steps li { min-width: 0; padding: 16px; gap: 12px; }
+.workshop-shell .repairs-steps li > span { width: 32px; height: 32px; font-size: 16px; }
+.workshop-shell .repairs-steps b { font-size: 16px; line-height: 1.45; }
+.workshop-shell .repairs-steps small { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-steps .current small { color: #e4edf7; }
+.workshop-shell .repairs-detail-layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 22px; }
+.workshop-shell .repairs-detail-card { min-width: 0; padding: 24px !important; }
+.workshop-shell .repairs-detail-card .section-head { flex-wrap: wrap; gap: 12px; }
+.workshop-shell .repairs-detail-card h2 { color: #294765; font-size: 21px; line-height: 1.4; }
+.workshop-shell .repairs-created { color: #526780; font-size: 14px; }
+.workshop-shell .repairs-facts { gap: 22px; }
+.workshop-shell .repairs-facts dt { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-facts dd { color: #233e60; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.workshop-shell .repairs-problem > span { color: #526780; font-size: 14px; }
+.workshop-shell .repairs-problem p { color: #294765; font-size: 16px; line-height: 1.6; }
+.workshop-shell .repairs-work-line { flex-wrap: wrap; gap: 14px; }
+.workshop-shell .repairs-work-line b { color: #294765; font-size: 17px; line-height: 1.5; }
+.workshop-shell .repairs-work-line p { color: #526780; font-size: 15px; line-height: 1.6; }
+.workshop-shell .repairs-work-line > strong { color: #23486f; font-size: 28px; }
+.workshop-shell .repairs-approved, .workshop-shell .repairs-unapproved { font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-parts-list > div { gap: 16px; padding: 14px 0; font-size: 16px; line-height: 1.5; }
+.workshop-shell .repairs-part-note, .workshop-shell .repairs-stock-warning, .workshop-shell .repairs-refund-note { color: #526780; font-size: 16px; line-height: 1.6; }
+.workshop-shell .repairs-costs dt, .workshop-shell .repairs-costs dd { color: #425c78; font-size: 16px; line-height: 1.5; }
+.workshop-shell .repairs-costs > div { display: flex; align-items: flex-start; gap: 16px; }
+.workshop-shell .repairs-costs dt { flex: 1; min-width: 0; }
+.workshop-shell .repairs-costs dd { flex: none; margin: 0; white-space: nowrap; }
+.workshop-shell .repairs-stock-warning { color: #76500b; }
+.workshop-shell .repairs-history-section summary { font-size: 17px; line-height: 1.5; }
+.workshop-shell .repairs-history b { color: #294765; font-size: 16px; line-height: 1.5; }
+.workshop-shell .repairs-history p, .workshop-shell .repairs-history time { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-action-panel { min-width: 0; padding: 24px !important; }
+.workshop-shell .repairs-action-panel h2 { color: #233e60; font-size: 24px; line-height: 1.35; }
+.workshop-shell .repairs-action-panel > p { color: #526780; font-size: 16px; line-height: 1.6; }
+.workshop-shell .repairs-other-actions label { color: #425c78; font-size: 16px; }
+.workshop-shell .repairs-action-footnote, .workshop-shell .repairs-action-footnote span { color: #526780; font-size: 14px; line-height: 1.5; }
+.workshop-shell .repairs-delivery-total span { color: #425c78; font-size: 16px; }
+.workshop-shell .repairs-delivery-total strong { font-size: 30px; }
+.workshop-shell .table-wrap { max-width: 100%; overflow-x: auto; }
+.workshop-shell .repairs-table-panel th { font-size: 14px; }
+.workshop-shell .repairs-table-panel td, .workshop-shell .repairs-table-panel small { font-size: 16px; line-height: 1.5; }
+.workshop-shell .repairs-table-panel td small { color: #526780; font-size: 14px; }
+body:has(.workshop-shell) .modal { font-size: 16px; }
+body:has(.workshop-shell) .modal h2 { font-size: 27px; line-height: 1.3; }
+body:has(.workshop-shell) .modal p, body:has(.workshop-shell) .modal label { color: #425c78; font-size: 16px; line-height: 1.6; }
+body:has(.workshop-shell) .modal input, body:has(.workshop-shell) .modal select, body:has(.workshop-shell) .modal textarea { min-height: 50px; font-size: 17px; line-height: 1.5; }
+body:has(.workshop-shell) .modal button { min-height: 46px; font-size: 16px; }
+body:has(.workshop-shell) .modal:has(.repairs-form) { width: 860px; max-width: calc(100vw - 32px); }
+body:has(.workshop-shell) .repairs-form h3 { color: #294765; font-size: 18px; }
+body:has(.workshop-shell) .repairs-form .hint, body:has(.workshop-shell) .repairs-form small { color: #526780; font-size: 14px; line-height: 1.6; }
+body:has(.workshop-shell) .repairs-form .repairs-part-input > span { color: #425c78; font-size: 16px; }
+body:has(.workshop-shell) .repairs-form .repairs-parts-editor legend,
+body:has(.workshop-shell) .repairs-form .repairs-direct-costs summary { color: #425c78; font-size: 16px; }
+body:has(.workshop-shell) .repair-part-option b { font-size: 16px; }
+body:has(.workshop-shell) .repair-part-option small,
+body:has(.workshop-shell) .repair-part-option span { color: #425c78; font-size: 14px; }
+
+@media (max-width: 1250px) {
+  .workshop-shell .repairs-detail-layout { grid-template-columns: minmax(0, 1fr) 280px; }
+  .workshop-shell .repairs-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .workshop-shell .content { padding: 24px 20px 36px; }
+  .workshop-shell .repairs-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .workshop-shell .repairs-view-switch { justify-self: start; }
+  .workshop-shell .repairs-detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .workshop-shell .repairs-action-panel { position: static; }
+}
+@media (max-width: 600px) {
+  .repair-route { align-items: flex-start; gap: 16px; padding: 18px 16px; }
+  .repair-route .repair-route-points { display: grid; flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; }
+  .repair-route-points > span { min-width: 0; }
+  .repair-route .repair-route-status { position: static; inset: auto; flex: 0 1 auto; max-width: 100%; font-size: 16px; }
+  .repair-routing-actions { gap: 10px; }
+  .repair-routing-actions button { flex: 1 1 100%; }
+  .repair-approval-note, .repair-proposal-note { padding: 16px; }
+  .workshop-shell main > header { min-height: 68px; gap: 10px; padding: 14px 16px; }
+  .workshop-shell .header-actions { gap: 8px; }
+  .workshop-shell .header-actions button { padding: 10px 12px; }
+  .workshop-shell .workspace-breadcrumb { gap: 8px; font-size: 14px; }
+  .workshop-shell .content { padding: 22px 16px 34px; }
+  .workshop-shell .repairs-heading h1 { font-size: 30px; }
+  .workshop-shell .repairs-summary { gap: 12px; }
+  .workshop-shell .repairs-summary section { padding: 18px 15px; }
+  .workshop-shell .repairs-summary span { font-size: 16px; }
+  .workshop-shell .repairs-toolbar { padding: 18px 16px !important; }
+  .workshop-shell .repairs-column-cards { grid-template-columns: minmax(0, 1fr); }
+  .workshop-shell .repairs-column { padding: 12px; }
+  .workshop-shell .repairs-card { padding: 16px !important; }
+  .workshop-shell .repairs-steps { grid-template-columns: minmax(0, 1fr); }
+  .workshop-shell .repairs-steps li { padding: 14px; }
+  .workshop-shell .repairs-detail-card, .workshop-shell .repairs-action-panel { padding: 20px 18px !important; }
+  .workshop-shell .repairs-facts { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .workshop-shell .repairs-work-line > strong { font-size: 26px; }
+  .workshop-shell .repairs-history > div { grid-template-columns: 9px minmax(0, 1fr); gap: 10px; }
+  .workshop-shell .repairs-history time { grid-column: 2; }
+  body:has(.workshop-shell) .modal { max-width: calc(100vw - 20px); padding: 26px 18px; }
+  body:has(.workshop-shell) .modal:has(.repairs-form) { max-width: calc(100vw - 20px); }
+}

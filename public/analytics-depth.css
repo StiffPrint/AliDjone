@@ -1,0 +1,92 @@
+/* Sales comparisons share the same filters and document history as the report. */
+.sales-analytics-workspace { min-width: 0; color: #23384e; font-size: 15px; line-height: 1.5; }
+.sales-analytics-workspace *, .sales-analytics-workspace .panel { min-width: 0; }
+.sales-analytics-workspace .heading p { color: #52657b; font-size: 16px; }
+.sales-analytics-workspace .analytics-filter-panel { padding: 22px; }
+.sales-analytics-workspace .analytics-presets { gap: 8px; margin-bottom: 18px; }
+.sales-analytics-workspace .analytics-presets button,
+.sales-analytics-workspace .analytics-filter-actions button,
+.sales-analytics-workspace .analytics-documents .section-head button { min-height: 44px; padding: 10px 14px; font-size: 14px; line-height: 1.45; }
+.sales-analytics-workspace .analytics-filter-grid label { color: #425870; font-size: 14px; line-height: 1.45; }
+.sales-analytics-workspace .analytics-filter-grid { align-items: end; }
+.sales-analytics-workspace .analytics-filter-grid input,
+.sales-analytics-workspace .analytics-filter-grid select { min-height: 46px; color: #23384e; font-size: 16px; }
+.sales-analytics-workspace button:focus-visible,
+.sales-analytics-workspace summary:focus-visible,
+.sales-analytics-workspace input:focus-visible,
+.sales-analytics-workspace select:focus-visible { outline: 3px solid #2966cb; outline-offset: 3px; }
+.sales-analytics-workspace .hint,
+.sales-analytics-workspace .analytics-comparison-caption,
+.sales-analytics-workspace .analytics-notes { color: #52657b; font-size: 14px; line-height: 1.6; }
+.sales-analytics-workspace .analytics-kpis { gap: 14px; }
+.sales-analytics-workspace .analytics-kpis:has(> .analytics-metric:nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sales-analytics-workspace .analytics-metric { gap: 8px; padding: 20px; }
+.sales-analytics-workspace .analytics-metric > span { color: #425870; font-size: 15px; line-height: 1.45; }
+.sales-analytics-workspace .analytics-metric > strong { margin: 0; color: #203d60; font-size: 30px; line-height: 1.3; }
+.sales-analytics-workspace .analytics-metric > strong.is-unavailable { font-size: 20px; overflow-wrap: normal; word-break: normal; }
+.sales-analytics-workspace .analytics-metric > small { color: #52657b; font-size: 14px; line-height: 1.5; }
+.sales-analytics-workspace .analytics-metric .analytics-metric-comparison { padding-top: 7px; border-top: 1px solid #dfe7ef; color: #425870; }
+.sales-analytics-workspace .analytics-metric-comparison b { color: #233e60; font-weight: 750; }
+.sales-analytics-workspace .analytics-comparison-caption { margin: 14px 0 22px; }
+.sales-analytics-workspace .analytics-breakdowns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.sales-analytics-workspace .analytics-breakdowns > .analytics-group:not([data-analytics-driver-group]) { grid-column: 1 / -1; }
+.sales-analytics-workspace .analytics-group,
+.sales-analytics-workspace .analytics-kind-panel { padding: 22px; }
+.sales-analytics-workspace .analytics-group h2,
+.sales-analytics-workspace .analytics-kind-panel h2 { margin: 0 0 8px; color: #233e60; font-size: 21px; line-height: 1.35; }
+.sales-analytics-workspace .analytics-group-caption { margin: 0 0 14px; color: #52657b; font-size: 14px; line-height: 1.5; }
+.sales-analytics-workspace .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.sales-analytics-workspace table { width: 100%; white-space: normal; }
+.sales-analytics-workspace table th,
+.sales-analytics-workspace table td { padding: 12px 10px; color: #334d69; font-size: 14px; line-height: 1.5; }
+.sales-analytics-workspace table th { color: #425870; font-weight: 650; }
+.sales-analytics-workspace .analytics-driver-group table { min-width: 420px; }
+.sales-analytics-workspace .analytics-driver-group td:first-child { width: 24%; max-width: none; overflow-wrap: anywhere; }
+.sales-analytics-workspace .analytics-driver-group [data-driver-value="current"],
+.sales-analytics-workspace .analytics-driver-group [data-driver-value="previous"] { white-space: nowrap; }
+.sales-analytics-workspace .analytics-driver-delta b { display: block; color: #233e60; font-size: 16px; font-weight: 750; white-space: nowrap; }
+.sales-analytics-workspace .analytics-driver-delta [data-driver-value="percent"] { display: block; margin-top: 4px; color: #52657b; font-size: 14px; line-height: 1.45; white-space: normal; }
+.sales-analytics-workspace .analytics-driver-delta.is-increase b { color: #24559b; }
+.sales-analytics-workspace .analytics-driver-delta.is-decrease b { color: #a13d35; }
+.sales-analytics-workspace .analytics-kind-panel { margin-top: 22px; }
+.sales-analytics-workspace .analytics-kind-panel .section-head { padding: 0; }
+.sales-analytics-workspace .analytics-kind-panel .section-head p,
+.sales-analytics-workspace .analytics-chart-panel .section-head p,
+.sales-analytics-workspace .analytics-products .section-head p,
+.sales-analytics-workspace .analytics-documents .section-head p { margin: 6px 0 14px; color: #52657b; font-size: 14px; line-height: 1.5; }
+.sales-analytics-workspace .analytics-kind-panel table { min-width: 720px; }
+.sales-analytics-workspace .analytics-kind-panel [data-kind-value] { white-space: nowrap; }
+.sales-analytics-workspace .analytics-kind-panel .hint { margin: 12px 0 0; }
+.sales-analytics-workspace .analytics-products td:first-child small { color: #52657b; font-size: 14px; }
+.sales-analytics-workspace .analytics-products td:first-child { overflow-wrap: anywhere; }
+.sales-analytics-workspace .analytics-doc-link { min-height: 44px; font-size: 14px; line-height: 1.45; }
+.sales-analytics-workspace .analytics-legend,
+.sales-analytics-workspace .analytics-daily-table { color: #52657b; font-size: 14px; }
+.sales-analytics-workspace .analytics-daily-table summary { min-height: 44px; padding: 10px 0; }
+.sales-analytics-workspace .analytics-chart svg { fill: #52657b; font-size: 12px; }
+.sales-analytics-workspace .analytics-empty b { color: #334d69; font-size: 16px; }
+.sales-analytics-workspace .analytics-empty p,
+.sales-analytics-workspace .analytics-no-rows { color: #52657b; font-size: 14px; }
+
+@media (max-width: 1100px) {
+  .sales-analytics-workspace .analytics-kpis,
+  .sales-analytics-workspace .analytics-kpis:has(> .analytics-metric:nth-child(6)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sales-analytics-workspace .analytics-breakdowns { grid-template-columns: minmax(0, 1fr); }
+  .sales-analytics-workspace .analytics-breakdowns > .analytics-group:not([data-analytics-driver-group]) { grid-column: auto; }
+}
+@media (max-width: 600px) {
+  .sales-analytics-workspace .analytics-filter-panel,
+  .sales-analytics-workspace .analytics-chart-panel,
+  .sales-analytics-workspace .analytics-group,
+  .sales-analytics-workspace .analytics-kind-panel,
+  .sales-analytics-workspace .analytics-products,
+  .sales-analytics-workspace .analytics-documents { padding: 16px; }
+  .sales-analytics-workspace .analytics-kpis { gap: 10px; }
+  .sales-analytics-workspace .analytics-metric { padding: 15px 13px; }
+  .sales-analytics-workspace .analytics-metric > span { font-size: 14px; }
+  .sales-analytics-workspace .analytics-metric > strong { font-size: 26px; }
+  .sales-analytics-workspace .analytics-filter-actions { flex-wrap: wrap; }
+  .sales-analytics-workspace .analytics-filter-actions button { flex: 1 1 140px; }
+  .sales-analytics-workspace .analytics-driver-group table { min-width: 450px; }
+  .sales-analytics-workspace .analytics-kind-panel table { min-width: 720px; }
+}

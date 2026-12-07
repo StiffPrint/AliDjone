@@ -49,9 +49,9 @@ function fixture() {
       },
     });
   const create = (type, extra = {}) =>
-    run({ action: "create", type, shop: 0, ...extra });
+    run({ action: "create", type, shop: 0, ...(type === "receipt" ? {opening: true} : {}), ...extra });
   const line = (id, product, quantity = 1, extra = {}) => {
-    run({ action: "line", id, product, quantity, ...extra });
+    run({ action: "line", id, product, quantity, ...(get().documents.find(d=>d.id===id).type === "receipt" ? {buy:get().products.find(p=>p.id===product).buy} : {}), ...extra });
     return get()
       .documents.find((d) => d.id === id)
       .lines.at(-1).id;
