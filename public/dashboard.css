@@ -17,6 +17,20 @@
 .dashboard-home .hero-primary { background: #245fe2; color: #fff; }
 .dashboard-home .hero-secondary { border: 1px solid #c6d1de; background: #fff; color: #334e70; }
 .dashboard-home .hero-primary span, .dashboard-home .hero-secondary span { margin-left: 12px; font-size: 20px; }
+.dashboard-shell main > .workspace-header { height: 60px; min-height: 60px; padding: 0 28px; }
+.dashboard-shell .workspace-header .workspace-breadcrumb,
+.dashboard-shell .workspace-header .workspace-breadcrumb b { font-size: 13px; line-height: 1.35; }
+.dashboard-shell .workspace-header .lab-tag { font-size: 11px; }
+.dashboard-shell .content { padding-top: 18px; }
+.dashboard-shell .work-hero { margin-bottom: 22px; }
+.dashboard-shell .work-hero-main { padding-top: 0; padding-bottom: 0; }
+.dashboard-shell .work-hero h1 { margin-top: 12px; margin-bottom: 12px; }
+.dashboard-home .dashboard-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-bottom: 10px; }
+.dashboard-home .dashboard-scope-row > .eyebrow { flex: 1; min-width: 0; line-height: 1.5; }
+.dashboard-home .dashboard-scope-control { display: flex; flex: none; align-items: center; gap: 10px; max-width: 100%; margin: 0; color: #52657b; font-size: 14px; line-height: 1.4; }
+.dashboard-home .dashboard-scope-control > span { flex: none; color: #52657b; font-size: 14px; }
+.dashboard-home .dashboard-scope-control select { min-width: 180px; width: 210px; max-width: 240px; min-height: 44px; margin: 0; padding: 10px 12px; border: 1px solid #bfcddd; border-radius: 9px; background: #fff; color: #294765; font-size: 16px; line-height: 1.4; }
+.dashboard-home .dashboard-scope-control select:focus-visible { border-color: #245fe2 !important; outline: 2px solid #89ace4; outline-offset: 2px; box-shadow: none; }
 .dashboard-home .hero-status-card { display: block; padding: 22px; border: 1px solid #d7dfe8; border-radius: 16px; background: #fff; color: #334e70; box-shadow: 0 3px 12px #24364e08; }
 .dashboard-home .hero-status-card::after { display: none; }
 .dashboard-home .hero-status-label { color: #52657b; font-size: 13px; letter-spacing: .8px; }
@@ -57,9 +71,9 @@
 .dashboard-home .dashboard-metric.is-profit { border-top-color: #7952bd; }
 .dashboard-home .dashboard-metric.is-stock { border-top-color: #68819e; }
 .dashboard-home .dashboard-metric:hover { border-color: #7c9fce; box-shadow: 0 6px 20px #25487414; transform: translateY(-2px); }
-.dashboard-home .overview-period { margin: 16px 0 24px; color: #52657b; font-size: 14px; }
-.dashboard-home .overview-period > summary { min-height: 44px; padding: 10px 0; }
-.dashboard-home .period-picker { gap: 12px; }
+.dashboard-home .overview-period { margin: 12px 0 20px; color: #52657b; font-size: 14px; }
+.dashboard-home .overview-period-label { min-height: 24px; color: #42566f; font-size: 14px; line-height: 1.5; }
+.dashboard-home .overview-period .period-picker { gap: 10px; margin: 10px 0 0; }
 .dashboard-home .period-picker label { font-size: 14px; }
 .dashboard-home .period-picker input { min-height: 44px; font-size: 16px; }
 .dashboard-home .period-picker button { min-height: 44px; padding: 10px 14px; font-size: 14px; }
@@ -143,7 +157,23 @@
   .dashboard-home .dashboard-shop-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-home .work-queue-grid { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 900px) {
+  .dashboard-shell .mobile-nav { top: 60px; }
+}
 @media (max-width: 600px) {
+  .dashboard-shell main > .workspace-header { height: 60px; padding: 0 16px; }
+  .dashboard-shell .workspace-header .workspace-breadcrumb,
+  .dashboard-shell .workspace-header .workspace-breadcrumb b { font-size: 12px; }
+  .dashboard-shell .dashboard-home .work-hero-main { padding-top: 0; }
+  .dashboard-home .dashboard-scope-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+  .dashboard-home .dashboard-scope-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; }
+  .dashboard-home .dashboard-scope-control select { min-width: 0; width: 100%; max-width: none; min-height: 44px; }
+  .dashboard-home .overview-period .period-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dashboard-home .overview-period .period-picker > label { min-width: 0; margin: 0; }
+  .dashboard-home .overview-period .period-picker > label:first-child,
+  .dashboard-home .overview-period .period-picker > button:last-child { grid-column: 1 / -1; }
+  .dashboard-home .overview-period .period-picker input { width: 100%; min-width: 0; }
+  .dashboard-home .overview-period .period-picker button { width: 100%; }
   .dashboard-home .work-hero { gap: 18px; margin-bottom: 22px; }
   .dashboard-home .work-hero h1 { margin: 14px 0; font-size: 34px; letter-spacing: -.7px; }
   .dashboard-home .hero-actions { flex-direction: column; gap: 10px; margin-top: 20px; }

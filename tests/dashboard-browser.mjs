@@ -62,6 +62,9 @@ try{
  const number=async locator=>Number((await locator.innerText()).replace(/[^\d,.-]/g,'').replace(',','.'));
  const metricValue=key=>page.locator(`[data-dashboard-metric="${key}"] [data-dashboard-value]`);
  const shopMetric=(shop,key)=>page.locator(`[data-dashboard-shop="${shop}"] [data-shop-metric="${key}"]`);
+ const scopeControl=()=>page.locator('.work-hero-main .dashboard-scope-control #shop-scope');
+ const assertHeroScope=async()=>{assert.equal(await page.locator('.dashboard-shell').count(),1);assert.equal(await page.locator('.shop-scope').count(),0,'home still contains the duplicate global scope bar');assert.equal(await page.locator('#shop-scope').count(),1,'home contains duplicate shop selectors');assert.equal(await scopeControl().count(),1,'home shop selector is outside the hero');};
+ const chooseScope=async shop=>{await scopeControl().selectOption(String(shop));await metricValue('cash').waitFor();assert.equal(await page.evaluate(()=>scopeShop()),shop);assert.equal(await scopeControl().inputValue(),String(shop));};
  const assertContext=async({tab:active,shop=-1,range=false,kind=''})=>{
   await page.waitForFunction(active=>tab===active,active);
   assert.equal(await page.evaluate(()=>scopeShop()),shop);
@@ -76,6 +79,9 @@ try{
   }else if(active==='finance')await page.getByRole('heading',{name:/Касса ·|Деньги по точкам/}).waitFor();
  };
  await login('dashboard-admin');await home();
+ await assertHeroScope();assert.deepEqual(await scopeControl().locator('option').evaluateAll(options=>options.map(option=>option.value)),['-1','0','1','2']);
+ assert.equal(await page.locator('details.overview-period').count(),0,'the reporting period is still collapsed');assert.equal(await page.locator('section.overview-period').count(),1);
+ for(const id of ['report-date','report-from','report-to'])assert(await page.locator('#'+id).isVisible(),`${id} is not visible without opening a disclosure`);for(const label of ['Сегодня','Всё время','Показать период'])assert(await page.locator('section.overview-period').getByRole('button',{name:label,exact:true}).isVisible(),`${label} period control is hidden`);
  const mainCards=page.locator('.dashboard-metrics [data-dashboard-metric]');assert.equal(await mainCards.count(),4,'administrator dashboard should have four primary cards');assert.deepEqual((await mainCards.evaluateAll(cards=>cards.map(card=>card.dataset.dashboardMetric))).sort(),['cash','profit','revenue','services']);
  for(const [key,value] of Object.entries({cash:1910,revenue:1100,services:60,profit:480}))assert.equal(await number(metricValue(key)),value,key);
  assert.equal(await page.locator('[data-dashboard-metric=profit] .metric-label').innerText(),'Доход');
@@ -92,6 +98,14 @@ try{
  }
  const secondaryStyles=await page.locator('.dashboard-home .metric-detail').evaluateAll(details=>details.map(detail=>({display:getComputedStyle(detail).display,gap:parseFloat(getComputedStyle(detail).columnGap),rectGap:detail.querySelector('b').getBoundingClientRect().left-detail.querySelector('span').getBoundingClientRect().right,label:parseFloat(getComputedStyle(detail.querySelector('span')).fontSize),count:parseFloat(getComputedStyle(detail.querySelector('b')).fontSize),weight:Number(getComputedStyle(detail.querySelector('b')).fontWeight)})));
  assert.equal(secondaryStyles.length,8);assert(secondaryStyles.every(style=>['flex','inline-flex'].includes(style.display)&&style.gap>=8&&style.rectGap>=7.5&&style.label>=14&&style.count>=16&&style.weight>=700),'secondary counts lost their spacing, size or emphasis: '+JSON.stringify(secondaryStyles));
+ // The relocated selector changes real scope without altering the reporting day.
+ await chooseScope(1);await assertHeroScope();await page.getByRole('heading',{name:'Магазин 2 · Центральный',exact:true}).waitFor();
+ for(const [key,value] of Object.entries({cash:600,revenue:50,services:30,profit:45}))assert.equal(await number(metricValue(key)),value,`central scope ${key}`);
+ assert.equal(await number(page.locator('[data-dashboard-metric=revenue] [data-metric-count=sales]')),1);assert.equal(await number(page.locator('[data-dashboard-metric=services] [data-metric-count=services]')),1);assert.equal(await number(page.locator('[data-dashboard-metric=transfers] b')),0);
+ assert.deepEqual(await page.evaluate(()=>({date:selectedDate,from:selectedFrom,to:selectedTo})),{date:today,from:'',to:''});
+ await chooseScope(-1);for(const [key,value] of Object.entries({cash:1910,revenue:1100,services:60,profit:480}))assert.equal(await number(metricValue(key)),value,`all-shop scope ${key}`);assert.equal(await number(page.locator('[data-dashboard-metric=transfers] b')),1);
+ await page.locator('#report-date').fill(yesterday);await metricValue('cash').waitFor();assert.equal(await page.evaluate(()=>selectedDate),yesterday);assert.equal(await number(metricValue('revenue')),20,'native date selection did not load yesterday');assert.equal(await number(metricValue('cash')),1910,'period selection changed current cash');assert.equal(await number(metricValue('services')),0);
+ await page.locator('section.overview-period').getByRole('button',{name:'Сегодня',exact:true}).click();await metricValue('cash').waitFor();assert.equal(await page.evaluate(()=>selectedDate),today);assert.equal(await number(metricValue('revenue')),1100);
  // Top-level cards retain the selected period and open their matching workspace.
  for(const [key,active,kind] of [['cash','finance',''],['profit','finance',''],['revenue','analytics',''],['services','analytics','service']]){
   await home();await page.locator(`[data-dashboard-metric="${key}"]`).click();await assertContext({tab:active,kind});
@@ -102,7 +116,10 @@ try{
  }
  await home();await shopMetric(2,'transfers').click();await assertContext({tab:'transfer',shop:2});assert.equal(await page.evaluate(()=>docFilter),'pending');await page.locator(`.doc-link[onclick="openDoc('${transfer}')"]`).waitFor();
  await home(2);assert.match(await page.locator('[data-dashboard-metric=transfers]').innerText(),/1/);await page.locator('[data-dashboard-metric=transfers]').click();await assertContext({tab:'transfer',shop:2});assert.equal(await page.evaluate(()=>docFilter),'pending');
- await home(-1,true);await shopMetric(1,'services').click();await assertContext({tab:'analytics',shop:1,range:true,kind:'service'});
+ await home();await page.locator('#report-from').fill(yesterday);await page.locator('#report-to').fill(today);await page.locator('section.overview-period').getByRole('button',{name:'Показать период',exact:true}).click();await metricValue('cash').waitFor();await chooseScope(2);assert.equal(await number(metricValue('cash')),320);assert.equal(await number(metricValue('revenue')),20,'changing shop reset the custom period to today');assert.equal(await number(page.locator('[data-dashboard-metric=transfers] b')),1);
+ assert.deepEqual(await page.evaluate(()=>({date:selectedDate,from:selectedFrom,to:selectedTo})),{date:'',from:yesterday,to:today});
+ await chooseScope(1);assert.equal(await number(metricValue('revenue')),50);assert.equal(await number(page.locator('[data-dashboard-metric=transfers] b')),0);assert.deepEqual(await page.evaluate(()=>({date:selectedDate,from:selectedFrom,to:selectedTo})),{date:'',from:yesterday,to:today});
+ await chooseScope(-1);assert.equal(await number(metricValue('revenue')),1120);assert.equal(await number(metricValue('profit')),495);assert.equal(await number(page.locator('[data-dashboard-metric=transfers] b')),1);await shopMetric(1,'services').click();await assertContext({tab:'analytics',shop:1,range:true,kind:'service'});
  await home();await page.evaluate(()=>{selectedDate=selectedFrom=selectedTo='';go('home');});await metricValue('cash').waitFor();await page.locator('[data-dashboard-metric=revenue]').click();await page.getByRole('heading',{name:'Документы продаж и возвратов',exact:true}).waitFor();assert.equal(await page.locator('#analytics-from').inputValue(),yesterday,'all-time drilldown lost the earliest financial day');assert.equal(await page.locator('#analytics-to').inputValue(),today);
  // Native button activation works with Enter, including the shop header.
  await home();await shopMetric(0,'stock').focus();await page.keyboard.press('Enter');await assertContext({tab:'products',shop:0});
@@ -114,12 +131,14 @@ try{
  await home(1);await page.locator('[data-dashboard-action=repair]').click();await page.getByRole('heading',{name:'Ремонты телефонов',exact:true}).waitFor();assert.equal(await page.locator('dialog[open]').count(),0,'opening the repair workspace should not create an intake');
  await home(1);await page.locator('.hero-actions button[onclick="repairsStartIntake()"] ').click();await page.locator('dialog[open]').getByRole('heading',{name:'Принять телефон',exact:true}).waitFor();assert.equal(await page.locator('dialog select[name=shop]').inputValue(),'1');await page.locator('#close-dialog').click();
  assert.deepEqual({documents:app.store.read().documents.length,repairs:app.store.read().repairs.length,cash:app.store.read().cash.length},beforeQuick,'opening a quick action changed data');
- for(const width of [1440,768,390]){
+ const scopeGeometry=[];for(const width of [1440,768,390]){
   await page.setViewportSize({width,height:width===1440?1100:900});await home();
+  await page.evaluate(()=>window.scrollTo(0,0));const geometry=await scopeControl().evaluate(select=>({width:innerWidth,headerHeight:document.querySelector('.workspace-header').getBoundingClientRect().height,navTop:getComputedStyle(document.querySelector('.mobile-nav')).top,selectHeight:select.getBoundingClientRect().height,selectFont:parseFloat(getComputedStyle(select).fontSize),periodFits:[...document.querySelectorAll('section.overview-period input,section.overview-period button')].every(control=>{const box=control.getBoundingClientRect();return box.left>=-1&&box.right<=innerWidth+1;})}));scopeGeometry.push(geometry);assert(geometry.selectHeight>=44&&geometry.selectFont>=16&&geometry.periodFits,`scope/period controls are cramped at ${width}px: `+JSON.stringify(geometry));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`dashboard overflows ${width}px`);
   await page.screenshot({path:`outputs/browser/dashboard-${width}.png`,fullPage:true});
  }
  await page.evaluate(()=>logout());await login('dashboard-manager');await page.locator('[data-dashboard-metric=cash]').waitFor();assert.equal(await mainCards.count(),3,'manager dashboard should have three primary cards');assert.deepEqual((await mainCards.evaluateAll(cards=>cards.map(card=>card.dataset.dashboardMetric))).sort(),['cash','revenue','services']);
+ await assertHeroScope();assert.deepEqual(await scopeControl().locator('option').evaluateAll(options=>options.map(option=>option.value)),['1'],'manager can select a foreign shop');assert.equal(await scopeControl().inputValue(),'1');assert.equal(await page.evaluate(()=>fetch('/api/finance?shop=0').then(response=>response.status)),403,'manager can read foreign finance');
  assert.equal(await page.evaluate(()=>scopeShop()),1);assert.equal(await number(metricValue('cash')),600);assert.equal(await number(metricValue('revenue')),50);assert.equal(await number(metricValue('services')),30);assert.equal(await number(page.locator('[data-dashboard-metric=revenue] [data-metric-count=sales]')),1);assert.equal(await number(page.locator('[data-dashboard-metric=services] [data-metric-count=services]')),1);
  for(const key of ['gross-profit','margin','profit']){
   assert.equal(await page.locator(`[data-dashboard-metric="${key}"]`).count(),0,`manager sees ${key}`);
@@ -129,6 +148,7 @@ try{
  const managerReport=await page.evaluate(()=>api(reportURL()));assert.equal(managerReport.shops.length,1);for(const key of ['grossProfit','grossMarginPercent','profit','knownCost'])assert(!Object.hasOwn(managerReport.shops[0],key),`manager finance response contains ${key}`);
  await page.locator('[data-dashboard-metric=services]').click();await assertContext({tab:'analytics',shop:1,kind:'service'});assert.equal(await page.locator('#analytics-shop option').count(),1);
  assert.deepEqual(errors,[]);
+ console.log('Dashboard scope geometry:',JSON.stringify(scopeGeometry));
  console.log('Dashboard secondary readability:',JSON.stringify(secondaryStyles[0]));
- console.log('Dashboard browser passed: four admin/three manager primary cards, net service revenue and secondary counts, four statistics per shop with stock footers, scoped period-preserving drilldowns, incoming transfers, safe quick actions, keyboard, privacy and 390/768/1440 layouts.');
+ console.log('Dashboard browser passed: unique hero scope selector with real shop changes and preserved periods, four admin/three manager primary cards, net service revenue and secondary counts, four statistics per shop with stock footers, scoped drilldowns, incoming transfers, safe quick actions, keyboard, privacy and 390/768/1440 layouts.');
 }finally{await browser.close();await new Promise(resolve=>app.server.close(resolve));app.store.close();}
